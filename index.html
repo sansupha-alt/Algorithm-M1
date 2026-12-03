@@ -1,0 +1,2666 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flowtopia 3D - เกมต่อผังงาน ม.1 การออกแบบและเทคโนโลยี</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Kanit & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Kanit', 'Inter', sans-serif;
+            background: #e0f2fe;
+            color: #0f172a;
+        }
+        #game-canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Floating 3D Name Labels */
+        #labels-container {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            overflow: hidden;
+        }
+        .player-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+            text-align: center;
+        }
+        /* Flowchart Custom Shapes - Soft Pastel Fill + Dark High-Contrast Text */
+        .shape-start_end {
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #fce7f3, #fbcfe8);
+            border: 2px solid #db2777;
+            color: #831843 !important;
+        }
+        .shape-io {
+            transform: skewX(-12deg);
+            background: linear-gradient(135deg, #e0f2fe, #bae6fd);
+            border: 2px solid #0284c7;
+            border-radius: 8px;
+            color: #0c4a6e !important;
+        }
+        .shape-io > span {
+            display: inline-block;
+            transform: skewX(12deg);
+        }
+        .shape-process {
+            border-radius: 10px;
+            background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
+            border: 2px solid #4f46e5;
+            color: #1e1b4b !important;
+        }
+        .shape-decision {
+            border-radius: 12px;
+            background: linear-gradient(135deg, #fef3c7, #fde68a);
+            border: 2px solid #d97706;
+            color: #78350f !important;
+            clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+            padding: 18px 26px !important;
+        }
+        /* Decision Badge for Bank & Slots (high readability with diamond indicator) */
+        .bank-decision {
+            border-radius: 12px;
+            background: linear-gradient(135deg, #fef3c7, #fde68a);
+            border: 2px solid #d97706;
+            color: #78350f !important;
+        }
+        .slot-box {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .slot-box:hover {
+            transform: scale(1.02);
+        }
+        .slot-selected {
+            box-shadow: 0 0 0 3px #0284c7, 0 0 16px rgba(2, 132, 199, 0.3);
+        }
+        /* Light Frosted Glassmorphism Panels with High Opacity for Clear Text */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(125, 211, 252, 0.9);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.12);
+            color: #0f172a;
+        }
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(241, 245, 249, 0.8);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.65);
+            border-radius: 9999px;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35); }
+            50% { box-shadow: 0 8px 28px rgba(14, 165, 233, 0.65); }
+        }
+        .portal-btn-glow {
+            animation: pulseGlow 1.8s infinite;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Canvas Container -->
+    <div id="game-canvas-container"></div>
+
+    <!-- Floating Player Labels Layer -->
+    <div id="labels-container"></div>
+
+    <!-- ================= LOGIN / REGISTRATION MODAL ================= -->
+    <div id="login-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-sky-100/80 backdrop-blur-md overflow-y-auto">
+        <div class="glass-panel w-full max-w-lg rounded-3xl p-6 sm:p-8 shadow-2xl border border-sky-300 my-auto">
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-600 via-indigo-600 to-purple-600 shadow-lg shadow-sky-500/30 mb-3">
+                    <i class="fa-solid fa-sitemap text-3xl text-white"></i>
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-indigo-800 tracking-tight">
+                    FLOWTOPIA 3D
+                </h1>
+                <p class="text-slate-700 font-medium text-sm mt-1">
+                    ผจญภัยอาณาจักรผังงาน • รายวิชาการออกแบบและเทคโนโลยี ม.1
+                </p>
+            </div>
+
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-1">
+                        <i class="fa-solid fa-user-astronaut mr-1 text-sky-600"></i> ชื่อ - นามสกุล
+                    </label>
+                    <input type="text" id="input-name" required maxlength="40" placeholder="เช่น ด.ช.สมชาย ใจดี"
+                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 font-medium placeholder-slate-500 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-500/25 text-sm select-text shadow-sm">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            <i class="fa-solid fa-hashtag mr-1 text-sky-600"></i> เลขที่
+                        </label>
+                        <input type="number" id="input-no" required min="1" max="99" placeholder="เช่น 12"
+                            class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 font-medium placeholder-slate-500 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-500/25 text-sm select-text shadow-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-800 mb-1">
+                            <i class="fa-solid fa-school mr-1 text-sky-600"></i> ห้องเรียน
+                        </label>
+                        <input type="text" id="input-room" required maxlength="15" placeholder="เช่น ม.1/1"
+                            class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 font-medium placeholder-slate-500 focus:outline-none focus:border-sky-600 focus:ring-2 focus:ring-sky-500/25 text-sm select-text shadow-sm">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-800 mb-2">
+                        <i class="fa-solid fa-palette mr-1 text-sky-600"></i> เลือกสีชุดนักสำรวจ 3D ของคุณ
+                    </label>
+                    <div id="color-picker" class="flex items-center justify-between gap-2 bg-sky-50 p-2.5 rounded-xl border border-sky-200">
+                        <button type="button" data-color="#06b6d4" class="color-btn w-9 h-9 rounded-full bg-cyan-500 ring-4 ring-sky-500 scale-110 transition shadow-sm"></button>
+                        <button type="button" data-color="#ec4899" class="color-btn w-9 h-9 rounded-full bg-pink-500 opacity-85 hover:opacity-100 transition shadow-sm"></button>
+                        <button type="button" data-color="#10b981" class="color-btn w-9 h-9 rounded-full bg-emerald-500 opacity-85 hover:opacity-100 transition shadow-sm"></button>
+                        <button type="button" data-color="#f59e0b" class="color-btn w-9 h-9 rounded-full bg-amber-500 opacity-85 hover:opacity-100 transition shadow-sm"></button>
+                        <button type="button" data-color="#8b5cf6" class="color-btn w-9 h-9 rounded-full bg-violet-500 opacity-85 hover:opacity-100 transition shadow-sm"></button>
+                        <button type="button" data-color="#ef4444" class="color-btn w-9 h-9 rounded-full bg-red-500 opacity-85 hover:opacity-100 transition shadow-sm"></button>
+                    </div>
+                </div>
+
+                <!-- Rules Summary -->
+                <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3.5 text-xs text-slate-800 space-y-1.5">
+                    <div class="font-bold text-indigo-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-info text-sky-600"></i> กติกาการพิชิต 100 คะแนนเต็ม:
+                    </div>
+                    <p>• บังคับตัวละครไปยังวิหารทั้ง 3 ด่าน: <span class="font-bold text-sky-800">1.แบบลำดับ (30 คะแนน)</span>, <span class="font-bold text-amber-800">2.แบบทางเลือก (35 คะแนน)</span>, <span class="font-bold text-purple-800">3.แบบวนซ้ำ (35 คะแนน)</span></p>
+                    <p>• แต่ละด่านมีเวลาจำกัด <strong>3 นาที</strong> สุ่มโจทย์ผังงาน คำนวณคะแนนจาก<strong>ความถูกต้อง + โบนัสเวลา</strong></p>
+                    <p>• เล่นพร้อมเพื่อนทั้งห้อง เห็นเพื่อนเดินและสถานะทำภารกิจแบบเรียลไทม์!</p>
+                </div>
+
+                <div id="login-error" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-300 rounded-xl px-3 py-2 text-center font-semibold"></div>
+
+                <button type="submit" id="btn-enter-world"
+                    class="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-600 via-indigo-600 to-purple-700 hover:from-sky-700 hover:to-purple-800 text-white font-bold text-base shadow-lg shadow-indigo-500/30 transition transform active:scale-95 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rocket"></i> เข้าสู่โลก 3D พร้อมเพื่อนในห้อง
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MAIN HUD (IN-WORLD) ================= -->
+    <div id="world-hud" class="hidden fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+        <!-- Top Bar -->
+        <div class="flex flex-wrap items-start justify-between gap-2">
+            <!-- Player Profile & Total Score -->
+            <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center gap-3">
+                <div id="hud-avatar-dot" class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold shadow-md bg-cyan-600 border border-slate-700/20">
+                    <i class="fa-solid fa-user-astronaut text-lg drop-shadow"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="hud-player-name" class="font-bold text-sm sm:text-base text-slate-900">-</span>
+                        <span id="hud-player-room" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-indigo-900">-</span>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs text-slate-700 font-medium mt-0.5">
+                        <span>คะแนนรวม: <strong id="hud-total-score" class="text-amber-700 font-extrabold text-sm">0</strong> / 100</span>
+                        <span class="text-emerald-700 font-bold flex items-center gap-1">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span>
+                            ออนไลน์ <strong id="hud-online-count">1</strong> คน
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stage Progress Pills & Quick Teleport -->
+            <div class="glass-panel rounded-2xl p-2 pointer-events-auto flex flex-wrap items-center gap-1.5">
+                <button onclick="teleportToStage(1)" title="คลิกเพื่อวาร์ปไปหน้าด่านที่ 1"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-100 hover:bg-sky-200 border border-sky-300 text-sky-900 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-arrow-down-1-9 text-sky-700"></i>
+                    <span>1.ลำดับ: <strong id="hud-s1">0/30</strong></span>
+                </button>
+                <button onclick="teleportToStage(2)" title="คลิกเพื่อวาร์ปไปหน้าด่านที่ 2"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-code-branch text-amber-700"></i>
+                    <span>2.ทางเลือก: <strong id="hud-s2">0/35</strong></span>
+                </button>
+                <button onclick="teleportToStage(3)" title="คลิกเพื่อวาร์ปไปหน้าด่านที่ 3"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-100 hover:bg-purple-200 border border-purple-300 text-purple-900 flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-rotate text-purple-700"></i>
+                    <span>3.วนซ้ำ: <strong id="hud-s3">0/35</strong></span>
+                </button>
+            </div>
+
+            <!-- Action Buttons (Leaderboard, Guide, Audio) -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button onclick="openLeaderboard()"
+                    class="glass-panel hover:bg-amber-100 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold text-amber-900 border border-amber-400 flex items-center gap-2 transition">
+                    <i class="fa-solid fa-trophy text-amber-600"></i>
+                    <span>ตารางคะแนน & อันดับห้อง</span>
+                </button>
+                <button onclick="toggleHelpModal()" title="คู่มือสัญลักษณ์ผังงาน"
+                    class="glass-panel hover:bg-sky-100 w-10 h-10 rounded-2xl flex items-center justify-center text-sky-800 transition">
+                    <i class="fa-solid fa-book-open"></i>
+                </button>
+                <button onclick="toggleSound()" id="btn-sound" title="เปิด/ปิดเสียง"
+                    class="glass-panel hover:bg-sky-100 w-10 h-10 rounded-2xl flex items-center justify-center text-slate-800 transition">
+                    <i class="fa-solid fa-volume-high"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Center Interaction Prompt (When near a 3D Stage Portal) -->
+        <div id="portal-prompt" class="hidden self-center pointer-events-auto my-auto transform translate-y-16">
+            <button id="btn-enter-stage" onclick="enterNearbyStage()"
+                class="portal-btn-glow px-6 py-3.5 rounded-2xl bg-white hover:bg-sky-50 text-slate-900 font-bold text-sm sm:text-base shadow-xl border-2 border-sky-500 flex items-center gap-3 transition transform hover:scale-105 active:scale-95">
+                <div class="w-10 h-10 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-door-open text-lg"></i>
+                </div>
+                <div class="text-left">
+                    <div id="prompt-stage-title" class="leading-tight text-indigo-900 font-extrabold">เข้าสู่ด่านที่ 1</div>
+                    <div class="text-[11px] font-semibold text-slate-700">กดปุ่ม [ E ] หรือแตะที่นี่เพื่อเริ่มทำภารกิจ (เวลา 3 นาที)</div>
+                </div>
+            </button>
+        </div>
+
+        <!-- Bottom Controls Area: Joystick (Mobile/Touch) + Live Class Activity Feed -->
+        <div class="flex items-end justify-between gap-4">
+            <!-- Virtual Joystick -->
+            <div class="pointer-events-auto flex flex-col items-center gap-1.5">
+                <div id="joystick-zone" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/85 border-2 border-sky-300 backdrop-blur-md flex items-center justify-center touch-none shadow-lg">
+                    <div id="joystick-knob" class="w-12 h-12 rounded-full bg-gradient-to-br from-sky-500 to-indigo-600 shadow-md border-2 border-white pointer-events-none transition-transform duration-75"></div>
+                </div>
+                <span class="text-[11px] font-bold text-slate-800 bg-white/95 border border-sky-300 px-2.5 py-0.5 rounded-full shadow-sm">
+                    เดิน: WASD / ลูกศร / ลากจอย • หมุนกล้อง: ลากเมาส์
+                </span>
+            </div>
+
+            <!-- Live Classmates Status Panel -->
+            <div class="glass-panel rounded-2xl p-3 pointer-events-auto w-60 sm:w-72 max-h-40 flex flex-col">
+                <div class="text-xs font-bold text-sky-900 flex items-center justify-between mb-1.5 pb-1 border-b border-slate-200">
+                    <span><i class="fa-solid fa-users-viewfinder mr-1 text-sky-600"></i> เพื่อนที่กำลังทำภารกิจ</span>
+                    <span id="hud-uid-badge" class="text-[9px] font-medium text-slate-600 truncate max-w-[95px]" title="รหัสผู้ใช้งาน"></span>
+                </div>
+                <div id="live-classmates-list" class="overflow-y-auto space-y-1 text-xs pr-1">
+                    <div class="text-slate-600 text-[11px] italic">กำลังสำรวจพื้นที่...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= FLOWCHART PUZZLE MODAL (STAGES 1, 2, 3) ================= -->
+    <div id="stage-modal" class="hidden fixed inset-0 z-40 bg-sky-100/95 backdrop-blur-lg flex flex-col p-2 sm:p-5 overflow-hidden">
+        <!-- Stage Top Header -->
+        <div class="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 mb-3 border border-sky-300 shrink-0">
+            <div class="flex items-center gap-3">
+                <div id="stage-badge-icon" class="w-11 h-11 rounded-xl bg-sky-600 flex items-center justify-center text-white text-xl font-extrabold shadow-md">
+                    1
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 id="stage-modal-title" class="font-extrabold text-base sm:text-lg text-slate-900">ด่านที่ 1: ผังงานแบบลำดับ</h2>
+                        <span id="stage-question-progress" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 border border-indigo-300 text-indigo-900">
+                            ข้อที่ 1 / 2
+                        </span>
+                    </div>
+                    <p id="stage-modal-subtitle" class="text-xs font-medium text-slate-700">เรียงลำดับคำสั่งผังงานจากบนลงล่างให้ถูกต้อง</p>
+                </div>
+            </div>
+
+            <!-- Countdown Timer & Max Score -->
+            <div class="flex items-center gap-3">
+                <div class="bg-white border border-sky-300 rounded-xl px-3.5 py-1.5 flex items-center gap-2 shadow-sm">
+                    <i class="fa-regular fa-clock text-sky-600 text-lg"></i>
+                    <div>
+                        <div class="text-[10px] font-semibold text-slate-600 leading-none">เวลาคงเหลือ</div>
+                        <div id="stage-timer" class="font-mono font-extrabold text-lg text-emerald-700 leading-tight">03:00</div>
+                    </div>
+                </div>
+                <button onclick="exitStageModal()"
+                    class="px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-person-walking-arrow-right"></i> ออกจากด่าน
+                </button>
+            </div>
+        </div>
+
+        <!-- Stage Main Workspace -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden min-h-0">
+            <!-- Left: Problem Mission & Shuffled Command Blocks -->
+            <div class="lg:col-span-5 glass-panel rounded-2xl p-4 flex flex-col overflow-y-auto min-h-0">
+                <div class="bg-gradient-to-br from-amber-50 to-sky-50 border border-amber-300 rounded-xl p-3.5 mb-3 shadow-sm">
+                    <div class="text-xs font-bold text-amber-900 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-scroll text-amber-600"></i> โจทย์สถานการณ์ (สุ่มคำถาม):
+                    </div>
+                    <p id="puzzle-problem-text" class="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">-</p>
+                </div>
+
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-sky-900">
+                        <i class="fa-solid fa-puzzle-piece mr-1 text-sky-600"></i> คลังชิ้นส่วนคำสั่ง (แตะเลือกคำสั่ง แล้วแตะช่องว่างในผังงาน)
+                    </span>
+                    <button onclick="resetCurrentPuzzleSlots()" class="text-[11px] font-bold text-rose-700 hover:text-rose-900 underline">
+                        <i class="fa-solid fa-rotate-left"></i> ล้างช่องทั้งหมด
+                    </button>
+                </div>
+
+                <!-- Shuffled Blocks Container -->
+                <div id="blocks-bank" class="space-y-2.5 flex-1 overflow-y-auto pr-1 py-1"></div>
+
+                <!-- Flowchart Shape Legend Mini -->
+                <div class="mt-3 pt-2.5 border-t border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-bold text-slate-800">
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-2.5 rounded-full bg-pink-300 border border-pink-600 inline-block"></span> เริ่มต้น/สิ้นสุด</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-2.5 bg-sky-200 border border-sky-600 inline-block -skew-x-12"></span> รับค่า/แสดงผล</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3.5 h-2.5 rounded-sm bg-indigo-200 border border-indigo-600 inline-block"></span> ประมวลผล</div>
+                    <div class="flex items-center gap-1.5"><span class="w-3 h-3 bg-amber-200 border border-amber-600 inline-block rotate-45"></span> ตัดสินใจ/เงื่อนไข</div>
+                </div>
+            </div>
+
+            <!-- Right: Visual Flowchart Diagram Canvas -->
+            <div class="lg:col-span-7 glass-panel rounded-2xl p-4 flex flex-col overflow-hidden min-h-0 relative">
+                <div class="flex items-center justify-between mb-2 shrink-0">
+                    <span class="text-xs font-bold text-emerald-900">
+                        <i class="fa-solid fa-diagram-project mr-1 text-emerald-600"></i> แผนผังงาน (Flowchart) — ต่อคำสั่งให้ถูกต้องครบทุกช่อง
+                    </span>
+                    <span id="slots-filled-count" class="text-xs font-bold text-slate-800">ต่อแล้ว 0 / 5 ช่อง</span>
+                </div>
+
+                <!-- Dynamic Flowchart Structure Area -->
+                <div id="flowchart-board" class="flex-1 overflow-y-auto bg-slate-50 rounded-xl border border-slate-300 p-4 flex flex-col items-center justify-start shadow-inner">
+                </div>
+
+                <!-- Feedback Banner & Check Answer Button -->
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                    <div id="puzzle-feedback" class="text-xs sm:text-sm font-semibold text-slate-800 flex-1">
+                        เลือกชิ้นส่วนคำสั่งทางซ้ายมือมาวางลงในช่องผังงานให้ครบถ้วน
+                    </div>
+                    <button id="btn-submit-puzzle" onclick="submitCurrentPuzzle()"
+                        class="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition transform active:scale-95 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-check"></i> ตรวจคำตอบผังงาน
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= LEADERBOARD & CLASS SUMMARY MODAL ================= -->
+    <div id="leaderboard-modal" class="hidden fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-3 sm:p-6">
+        <div class="glass-panel w-full max-w-5xl max-h-[92vh] rounded-3xl p-5 sm:p-7 flex flex-col border border-amber-300 shadow-2xl">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-2xl shadow-md">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">สรุปตารางคะแนนและอันดับสูงสุดของห้อง</h2>
+                        <p class="text-xs font-medium text-slate-700">รายวิชาการออกแบบและเทคโนโลยี ม.1 • คะแนนเต็ม 100 คะแนน (อัปเดตเรียลไทม์)</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="room-filter" onchange="renderLeaderboardTable()"
+                        class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs sm:text-sm text-sky-900 font-bold focus:outline-none focus:border-sky-500 shadow-sm">
+                        <option value="ALL">ทุกห้องเรียนทั้งหมด</option>
+                    </select>
+                    <button onclick="syncAllScoresToGoogleSheet()" id="btn-sync-sheet"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> บันทึกลง Google Sheet
+                    </button>
+                    <a href="https://docs.google.com/spreadsheets/d/1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk/edit" target="_blank" rel="noopener noreferrer"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-400 text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-table"></i> เปิด Google Sheet
+                    </a>
+                    <button onclick="openSheetSetupModal()" title="ตั้งค่าการเชื่อมโยงข้อมูลเข้า Google Sheet อัตโนมัติ"
+                        class="px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-gear"></i> ตั้งค่าซิงค์
+                    </button>
+                    <button onclick="copyScoresToClipboard()"
+                        class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-copy"></i> คัดลอก
+                    </button>
+                    <button onclick="closeLeaderboard()"
+                        class="w-9 h-9 rounded-xl bg-slate-200 hover:bg-rose-600 text-slate-800 hover:text-white flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Google Sheet Live Connection Status Banner -->
+            <div class="mt-3 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 text-emerald-950 font-semibold">
+                    <span id="sheet-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                    <span id="sheet-status-text">เป้าหมายจัดเก็บ: Google Sheet (ID: 1HnORE5mes...beDvk) — กด "ตั้งค่าซิงค์" ครั้งเดียวเพื่อให้ระบบส่งคะแนนทั้งห้องเข้าชีตอัตโนมัติ</span>
+                </div>
+                <span id="sheet-last-sync" class="text-[11px] font-bold text-emerald-800"></span>
+            </div>
+
+            <!-- Top 3 Podium Summary for Selected Room -->
+            <div id="top-podium" class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4 shrink-0"></div>
+
+            <!-- Full Student Score Table -->
+            <div class="flex-1 overflow-auto rounded-2xl border border-slate-300 bg-white shadow-inner">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead class="bg-sky-100 sticky top-0 z-10 text-slate-900 border-b border-sky-300">
+                        <tr>
+                            <th class="py-3 px-3 text-center font-bold">อันดับ</th>
+                            <th class="py-3 px-3 text-center font-bold">เลขที่</th>
+                            <th class="py-3 px-4 font-bold">ชื่อ - สกุล</th>
+                            <th class="py-3 px-3 text-center font-bold">ห้อง</th>
+                            <th class="py-3 px-3 text-center font-bold text-sky-900">ด่าน 1 ลำดับ<br><span class="text-[10px] text-slate-700">(30)</span></th>
+                            <th class="py-3 px-3 text-center font-bold text-amber-900">ด่าน 2 ทางเลือก<br><span class="text-[10px] text-slate-700">(35)</span></th>
+                            <th class="py-3 px-3 text-center font-bold text-purple-900">ด่าน 3 วนซ้ำ<br><span class="text-[10px] text-slate-700">(35)</span></th>
+                            <th class="py-3 px-3 text-center font-bold">เวลารวมที่ใช้</th>
+                            <th class="py-3 px-4 text-center text-emerald-800 font-extrabold">คะแนนรวม<br><span class="text-[10px] text-slate-700">(100)</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-tbody" class="divide-y divide-slate-200 text-slate-900"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= GOOGLE SHEET SYNC SETUP MODAL (FOR TEACHER) ================= -->
+    <div id="sheet-setup-modal" class="hidden fixed inset-0 z-[55] bg-slate-900/45 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel max-w-2xl w-full rounded-3xl p-6 border border-emerald-400 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h3 class="text-lg font-extrabold text-emerald-900 flex items-center gap-2">
+                    <i class="fa-solid fa-file-excel text-emerald-600"></i> เชื่อมต่อบันทึกคะแนนอัตโนมัติลง Google Sheet
+                </h3>
+                <button onclick="closeSheetSetupModal()" class="w-8 h-8 rounded-lg bg-slate-200 text-slate-800 hover:bg-rose-600 hover:text-white transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="bg-emerald-50 border border-emerald-300 rounded-2xl p-3.5 text-xs text-slate-800 space-y-1.5">
+                <div class="font-extrabold text-emerald-900">
+                    <i class="fa-solid fa-link mr-1"></i> ผูกกับไฟล์ Google Sheet ของคุณครูเรียบร้อยแล้ว:
+                </div>
+                <a href="https://docs.google.com/spreadsheets/d/1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk/edit" target="_blank" rel="noopener noreferrer"
+                    class="inline-block text-sky-800 hover:text-sky-950 font-bold underline break-all">
+                    https://docs.google.com/spreadsheets/d/1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk
+                </a>
+                <p class="text-slate-700 pt-1">
+                    <strong>วิธีเปิดรับข้อมูลเข้าชีต (ทำเพียงครั้งเดียว ใช้ได้ทั้งห้องเรียน):</strong><br>
+                    1. เปิดไฟล์ Google Sheet ด้านบน ไปที่เมนู <strong>ส่วนขยาย (Extensions) &gt; Apps Script</strong><br>
+                    2. ลบโค้ดเดิมออก แล้วกดปุ่ม <strong>"คัดลอกโค้ด Apps Script"</strong> ด้านล่างไปวาง จากนั้นกดบันทึก (💾)<br>
+                    3. กดปุ่ม <strong>การทำให้ใช้งานได้ (Deploy) &gt; การทำให้ใช้งานได้รายการใหม่ (New deployment)</strong> เลือกประเภทเป็น <strong>เว็บแอป (Web app)</strong> ตั้งค่าผู้มีสิทธิ์เข้าถึงเป็น <strong>"ทุกคน (Anyone)"</strong> แล้วคัดลอก <strong>URL ของเว็บแอป</strong> มาวางในช่องด้านล่าง
+                </p>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-xs font-extrabold text-slate-900">โค้ดสำหรับวางใน Google Apps Script (ล็อกรหัสชีต 1HnORE5mes... ไว้แล้ว)</span>
+                    <button type="button" onclick="copyAppsScriptCode()"
+                        class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-copy"></i> คัดลอกโค้ด Apps Script
+                    </button>
+                </div>
+                <pre id="apps-script-code" class="bg-slate-900 text-emerald-200 p-3 rounded-xl text-[11px] overflow-x-auto font-mono leading-relaxed select-all max-h-40">const SHEET_ID = '1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk';
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const ss = SpreadsheetApp.openById(SHEET_ID);
+    const sheet = ss.getSheets()[0];
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['วันเวลาบันทึก', 'เลขที่', 'ชื่อ-สกุล', 'ห้อง', 'ด่าน 1 ลำดับ (30)', 'เวลาด่าน 1 (วิ)', 'ด่าน 2 ทางเลือก (35)', 'เวลาด่าน 2 (วิ)', 'ด่าน 3 วนซ้ำ (35)', 'เวลาด่าน 3 (วิ)', 'เวลารวม (วิ)', 'คะแนนรวม (100)', 'รหัสผู้เล่น']);
+    }
+    const payload = JSON.parse(e.postData.contents);
+    const records = payload.records || [];
+    const data = sheet.getDataRange().getValues();
+
+    records.forEach(r => {
+      const rowData = [
+        new Date().toLocaleString('th-TH'),
+        r.studentNo || '',
+        r.name || '',
+        r.room || '',
+        r.s1Score || 0,
+        r.s1Time || 0,
+        r.s2Score || 0,
+        r.s2Time || 0,
+        r.s3Score || 0,
+        r.s3Time || 0,
+        r.totalTime || 0,
+        r.totalScore || 0,
+        r.userId || ''
+      ];
+      let foundRow = -1;
+      for (let i = 1; i < data.length; i++) {
+        const sameUid = r.userId && String(data[i][12]) === String(r.userId);
+        const sameStudent = String(data[i][1]) === String(r.studentNo) && String(data[i][3]).trim() === String(r.room).trim() && String(data[i][2]).trim() === String(r.name).trim();
+        if (sameUid || sameStudent) { foundRow = i + 1; break; }
+      }
+      if (foundRow > 1) {
+        sheet.getRange(foundRow, 1, 1, rowData.length).setValues([rowData]);
+      } else {
+        sheet.appendRow(rowData);
+        data.push(rowData);
+      }
+    });
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', count: records.length })).setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}</pre>
+            </div>
+
+            <div class="space-y-2">
+                <label class="block text-xs font-extrabold text-slate-900">
+                    วาง URL เว็บแอป (Web App URL ที่ลงท้ายด้วย /exec) เพื่อเปิดใช้งานอัตโนมัติทั้งห้อง:
+                </label>
+                <input type="url" id="input-webapp-url" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+                    class="w-full px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-900 font-medium placeholder-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/25 text-xs sm:text-sm select-text">
+            </div>
+
+            <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="button" onclick="closeSheetSetupModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition">
+                    ปิดหน้าต่าง
+                </button>
+                <button type="button" onclick="saveSheetWebAppConfig()"
+                    class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white text-xs sm:text-sm font-bold shadow-md transition flex items-center gap-2">
+                    <i class="fa-solid fa-cloud-bolt"></i> บันทึก URL และซิงค์คะแนนเข้า Google Sheet ทันที
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TOAST / CUSTOM MESSAGE BOX ================= -->
+    <div id="toast-box" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-[60] bg-white px-5 py-3 rounded-2xl border-2 border-sky-400 shadow-xl text-sm font-bold text-slate-900 flex items-center gap-2.5">
+        <i id="toast-icon" class="fa-solid fa-bell text-sky-600"></i>
+        <span id="toast-msg">แจ้งเตือน</span>
+    </div>
+
+    <!-- ================= STAGE COMPLETE CELEBRATION MODAL ================= -->
+    <div id="stage-result-modal" class="hidden fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel max-w-md w-full rounded-3xl p-6 text-center border border-emerald-400 shadow-2xl space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-emerald-500 to-sky-600 flex items-center justify-center text-white text-3xl shadow-lg">
+                <i class="fa-solid fa-award"></i>
+            </div>
+            <h3 id="result-title" class="text-2xl font-extrabold text-slate-900">สำเร็จภารกิจด่านที่ 1!</h3>
+            <div class="bg-slate-50 rounded-2xl p-4 space-y-2 text-sm border border-slate-300">
+                <div class="flex justify-between text-slate-800 font-medium">
+                    <span>คะแนนความถูกต้อง:</span>
+                    <strong id="result-acc-score" class="text-sky-800 font-bold">0 คะแนน</strong>
+                </div>
+                <div class="flex justify-between text-slate-800 font-medium">
+                    <span>โบนัสเวลาที่เหลือ:</span>
+                    <strong id="result-time-bonus" class="text-amber-800 font-bold">+0 คะแนน</strong>
+                </div>
+                <div class="flex justify-between text-slate-800 font-medium">
+                    <span>เวลาที่ใช้ในด่านนี้:</span>
+                    <strong id="result-time-used" class="text-slate-900 font-bold">0 วินาที</strong>
+                </div>
+                <div class="pt-2 border-t border-slate-300 flex justify-between text-base font-extrabold">
+                    <span class="text-slate-900">คะแนนสุทธิด่านนี้:</span>
+                    <span id="result-stage-total" class="text-emerald-700">0 / 30</span>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeStageResultModal()"
+                    class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-700 hover:from-sky-700 hover:to-indigo-800 text-white font-bold text-sm shadow-md transition">
+                    กลับสู่แมป 3D เพื่อลุยด่านต่อไป
+                </button>
+                <button onclick="closeStageResultModal(); openLeaderboard();"
+                    class="px-4 py-3 rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-400 text-amber-900 font-bold text-sm transition">
+                    <i class="fa-solid fa-trophy"></i> ดูอันดับ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= FIREBASE + GAME APPLICATION SCRIPT ================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /* =========================================================================
+           1. SOUND SYNTHESIZER (Web Audio API - No external MP3 dependencies)
+           ========================================================================= */
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function playTone(freq, type = 'sine', duration = 0.12, vol = 0.12) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function sfxClick() { playTone(520, 'sine', 0.08, 0.1); }
+        function sfxPlace() { playTone(660, 'triangle', 0.1, 0.14); }
+        function sfxSuccess() {
+            playTone(523.25, 'triangle', 0.12, 0.15);
+            setTimeout(() => playTone(659.25, 'triangle', 0.12, 0.15), 100);
+            setTimeout(() => playTone(783.99, 'triangle', 0.25, 0.18), 200);
+        }
+        function sfxError() {
+            playTone(220, 'sawtooth', 0.18, 0.12);
+            setTimeout(() => playTone(175, 'sawtooth', 0.22, 0.12), 140);
+        }
+        function sfxFanfare() {
+            [523, 659, 784, 1046].forEach((f, idx) => {
+                setTimeout(() => playTone(f, 'triangle', 0.22, 0.18), idx * 110);
+            });
+        }
+
+        window.toggleSound = function () {
+            soundEnabled = !soundEnabled;
+            const icon = document.querySelector('#btn-sound i');
+            icon.className = soundEnabled ? 'fa-solid fa-volume-high text-slate-800' : 'fa-solid fa-volume-xmark text-rose-600';
+            if (soundEnabled) sfxClick();
+        };
+
+        function showToast(msg, iconClass = 'fa-solid fa-circle-info text-sky-600') {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').className = iconClass;
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+        }
+
+        /* =========================================================================
+           2. FLOWCHART QUESTION BANK (ม.1 การออกแบบและเทคโนโลยี)
+              Stage 1: แบบลำดับ (Max 30 pts = Accuracy 24 + Time Bonus 6)
+              Stage 2: แบบทางเลือก (Max 35 pts = Accuracy 28 + Time Bonus 7)
+              Stage 3: แบบวนซ้ำ (Max 35 pts = Accuracy 28 + Time Bonus 7)
+              Total = 100 Points | 3 Minutes (180s) per stage | 2 Random Questions/Stage
+           ========================================================================= */
+        const STAGE_CONFIG = {
+            1: {
+                id: 1,
+                name: "ด่านที่ 1: ผังงานแบบลำดับ (Sequence)",
+                shortStatus: "กำลังทำด่าน 1: แบบลำดับ",
+                maxScore: 30,
+                accMax: 24,
+                bonusMax: 6,
+                timeLimit: 180,
+                colorHex: "#06b6d4",
+                subtitle: "จัดเรียงขั้นตอนการทำงานจากบนลงล่างตามลำดับให้ถูกต้อง (สุ่ม 2 ข้อ)",
+                portalPos: { x: -20, z: -10 }
+            },
+            2: {
+                id: 2,
+                name: "ด่านที่ 2: ผังงานแบบทางเลือก (Selection)",
+                shortStatus: "กำลังทำด่าน 2: แบบทางเลือก",
+                maxScore: 35,
+                accMax: 28,
+                bonusMax: 7,
+                timeLimit: 180,
+                colorHex: "#f59e0b",
+                subtitle: "ต่อผังงานตรวจสอบเงื่อนไข แยกสายการทำงานฝั่ง [จริง] และ [เท็จ] ให้ถูกต้อง (สุ่ม 2 ข้อ)",
+                portalPos: { x: 0, z: -24 }
+            },
+            3: {
+                id: 3,
+                name: "ด่านที่ 3: ผังงานแบบวนซ้ำ (Repetition)",
+                shortStatus: "กำลังทำด่าน 3: แบบวนซ้ำ",
+                maxScore: 35,
+                accMax: 28,
+                bonusMax: 7,
+                timeLimit: 180,
+                colorHex: "#a855f7",
+                subtitle: "ต่อผังงานกำหนดค่าเริ่มต้น ตรวจสอบเงื่อนไขวนซ้ำ และออกจากลูปให้ถูกต้อง (สุ่ม 2 ข้อ)",
+                portalPos: { x: 20, z: -10 }
+            }
+        };
+
+        const QUESTION_POOL = {
+            1: [
+                {
+                    problem: "จงต่อผังงานโปรแกรมคำนวณหาพื้นที่สี่เหลี่ยมผืนผ้า จากการรับค่าความกว้างและความยาว",
+                    type: "sequence",
+                    steps: [
+                        { id: "a1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "a2", shape: "io", text: "รับค่าความกว้าง และ ความยาว" },
+                        { id: "a3", shape: "process", text: "คำนวณ พื้นที่ = กว้าง × ยาว" },
+                        { id: "a4", shape: "io", text: "แสดงผลค่าพื้นที่สี่เหลี่ยม" },
+                        { id: "a5", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานขั้นตอนการต้มบะหมี่กึ่งสำเร็จรูปพร้อมรับประทานตามลำดับที่ถูกต้อง",
+                    type: "sequence",
+                    steps: [
+                        { id: "b1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "b2", shape: "process", text: "เติมน้ำใส่หม้อและต้มน้ำให้เดือด" },
+                        { id: "b3", shape: "process", text: "ใส่เส้นบะหมี่และเครื่องปรุง ต้ม 3 นาที" },
+                        { id: "b4", shape: "io", text: "ตักใส่ชามพร้อมเสิร์ฟรับประทาน" },
+                        { id: "b5", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานการคำนวณเงินทอนให้ลูกค้า เมื่อรับค่าราคาสินค้าและจำนวนเงินที่ลูกค้าจ่าย",
+                    type: "sequence",
+                    steps: [
+                        { id: "c1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "c2", shape: "io", text: "รับค่าราคาสินค้า และ เงินที่รับมา" },
+                        { id: "c3", shape: "process", text: "คำนวณ เงินทอน = เงินที่รับมา - ราคาสินค้า" },
+                        { id: "c4", shape: "io", text: "แสดงผลจำนวนเงินทอน" },
+                        { id: "c5", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานโปรแกรมแปลงหน่วยอุณหภูมิองศาเซลเซียส (C) เป็นเคลวิน (K)",
+                    type: "sequence",
+                    steps: [
+                        { id: "d1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "d2", shape: "io", text: "รับค่าอุณหภูมิองศาเซลเซียส (C)" },
+                        { id: "d3", shape: "process", text: "คำนวณค่า K = C + 273" },
+                        { id: "d4", shape: "io", text: "แสดงผลค่าอุณหภูมิเคลวิน (K)" },
+                        { id: "d5", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                }
+            ],
+            2: [
+                {
+                    problem: "จงต่อผังงานตรวจสอบผลการสอบ ถ้านักเรียนได้คะแนนตั้งแต่ 50 คะแนนขึ้นไปให้แสดง 'สอบผ่าน' มิฉะนั้นแสดง 'สอบไม่ผ่าน'",
+                    type: "selection",
+                    // Slots: 0=Start, 1=Input, 2=Decision, 3=True Branch, 4=False Branch, 5=End
+                    steps: [
+                        { id: "s1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "s2", shape: "io", text: "รับค่าคะแนนสอบของนักเรียน" },
+                        { id: "s3", shape: "decision", text: "คะแนน >= 50 ใช่หรือไม่?" },
+                        { id: "s4", shape: "io", text: "แสดงผล \"สอบผ่าน\"" },
+                        { id: "s5", shape: "io", text: "แสดงผล \"สอบไม่ผ่าน\"" },
+                        { id: "s6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานระบบคิดส่วนลดร้านค้า ถ้าซื้อสินค้าครบ 500 บาทขึ้นไป จะได้ลดราคา 10% หากไม่ถึงจะคิดราคาปกติ",
+                    type: "selection",
+                    steps: [
+                        { id: "m1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "m2", shape: "io", text: "รับค่ายอดซื้อสินค้ารวม" },
+                        { id: "m3", shape: "decision", text: "ยอดซื้อ >= 500 บาท ใช่หรือไม่?" },
+                        { id: "m4", shape: "process", text: "คำนวณหักส่วนลด 10%" },
+                        { id: "m5", shape: "process", text: "คิดราคาสินค้าปกติ (ไม่ลดราคา)" },
+                        { id: "m6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานการตัดสินใจก่อนออกจากบ้านไปโรงเรียน โดยสังเกตว่าฝนตกหรือไม่",
+                    type: "selection",
+                    steps: [
+                        { id: "r1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "r2", shape: "io", text: "สังเกตสภาพท้องฟ้าและอากาศ" },
+                        { id: "r3", shape: "decision", text: "ฝนกำลังตกใช่หรือไม่?" },
+                        { id: "r4", shape: "process", text: "หยิบร่มหรือเสื้อกันฝนติดตัวไป" },
+                        { id: "r5", shape: "process", text: "เดินออกจากบ้านตามปกติ" },
+                        { id: "r6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานตรวจสอบตัวเลขจำนวนเต็ม N ที่รับเข้ามาว่าเป็น 'เลขคู่' หรือ 'เลขคี่'",
+                    type: "selection",
+                    steps: [
+                        { id: "n1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "n2", shape: "io", text: "รับค่าตัวเลขจำนวนเต็ม N" },
+                        { id: "n3", shape: "decision", text: "N หารด้วย 2 ลงตัวใช่หรือไม่?" },
+                        { id: "n4", shape: "io", text: "แสดงผล \"เป็นเลขคู่\"" },
+                        { id: "n5", shape: "io", text: "แสดงผล \"เป็นเลขคี่\"" },
+                        { id: "n6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                }
+            ],
+            3: [
+                {
+                    problem: "จงต่อผังงานการวิ่งออกกำลังกายรอบสนามฟุตบอล วนซ้ำทีละรอบจนครบ 5 รอบ แล้วจึงหยุดพัก",
+                    type: "loop",
+                    // Slots: 0=Start, 1=Init Process, 2=Loop Condition, 3=Loop Body (True->loops back), 4=Exit Output (False), 5=End
+                    steps: [
+                        { id: "l1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "l2", shape: "process", text: "กำหนดค่า รอบที่ = 1" },
+                        { id: "l3", shape: "decision", text: "รอบที่ <= 5 ใช่หรือไม่?" },
+                        { id: "l4", shape: "process", text: "วิ่ง 1 รอบสนาม และเพิ่มค่ารอบที่ขึ้น 1" },
+                        { id: "l5", shape: "io", text: "แสดงผล \"วิ่งครบ 5 รอบแล้ว\"" },
+                        { id: "l6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานหุ่นยนต์รดน้ำต้นไม้ทีละกระถาง เริ่มตั้งแต่กระถางที่ 1 วนซ้ำจนครบ 10 กระถาง",
+                    type: "loop",
+                    steps: [
+                        { id: "p1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "p2", shape: "process", text: "กำหนดค่า กระถาง = 1" },
+                        { id: "p3", shape: "decision", text: "กระถาง <= 10 ใช่หรือไม่?" },
+                        { id: "p4", shape: "process", text: "รดน้ำต้นไม้ และเพิ่มค่ากระถางขึ้น 1" },
+                        { id: "p5", shape: "io", text: "แสดงผล \"รดน้ำครบทุกต้นแล้ว\"" },
+                        { id: "p6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานการออมเงินใส่กระปุกออมสิน เริ่มจาก 0 บาท หยอดเพิ่มครั้งละ 20 บาทซ้ำๆ จนกว่าเงินสะสมจะครบ 100 บาท",
+                    type: "loop",
+                    steps: [
+                        { id: "k1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "k2", shape: "process", text: "กำหนดค่า เงินสะสม = 0" },
+                        { id: "k3", shape: "decision", text: "เงินสะสม < 100 ใช่หรือไม่?" },
+                        { id: "k4", shape: "process", text: "หยอดเงินเพิ่ม 20 บาท (เงินสะสม + 20)" },
+                        { id: "k5", shape: "io", text: "แสดงผล \"ออมเงินครบเป้าหมาย 100 บาท\"" },
+                        { id: "k6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                },
+                {
+                    problem: "จงต่อผังงานระบบนับถอยหลังปล่อยจรวดอวกาศ เริ่มจากเลข 5 นับลดลงทีละ 1 จนถึง 1 แล้วทะยานขึ้นฟ้า",
+                    type: "loop",
+                    steps: [
+                        { id: "z1", shape: "start_end", text: "เริ่มต้น" },
+                        { id: "z2", shape: "process", text: "กำหนดค่า ตัวนับ = 5" },
+                        { id: "z3", shape: "decision", text: "ตัวนับ >= 1 ใช่หรือไม่?" },
+                        { id: "z4", shape: "process", text: "แสดงเลขตัวนับ และลดค่าตัวนับลง 1" },
+                        { id: "z5", shape: "io", text: "แสดงผล \"ปล่อยจรวดทะยานขึ้นฟ้า!\"" },
+                        { id: "z6", shape: "start_end", text: "สิ้นสุด" }
+                    ]
+                }
+            ]
+        };
+
+        /* =========================================================================
+           3. STATE & FIREBASE MULTIPLAYER SETUP
+           ========================================================================= */
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'flowtopia-3d-m1';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let userId = null;
+        let isCloudActive = false;
+
+        const playerProfile = {
+            name: '',
+            studentNo: '',
+            room: '',
+            color: '#06b6d4',
+            status: 'สำรวจแมป 3D',
+            s1Score: 0, s1Time: 0,
+            s2Score: 0, s2Time: 0,
+            s3Score: 0, s3Time: 0,
+            totalScore: 0,
+            inWorld: false
+        };
+
+        // Store multiplayer peers & leaderboard records
+        const remotePlayersData = new Map(); // uid -> data
+        const remotePlayerMeshes = new Map(); // uid -> THREE.Group
+        const remotePlayerLabels = new Map(); // uid -> HTMLElement
+        let allScoresList = []; // Array of score docs
+
+        // Target Google Sheet Configuration
+        const GOOGLE_SHEET_ID = '1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk';
+        const GOOGLE_SHEET_URL = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/edit`;
+        let googleSheetWebAppUrl = '';
+
+        async function initFirebaseSystem() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // RULE 3: Authenticate FIRST before any Firestore query
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    currentUser = auth.currentUser;
+                    userId = currentUser?.uid || crypto.randomUUID();
+                    isCloudActive = true;
+
+                    document.getElementById('hud-uid-badge').textContent = `ID: ${userId}`;
+                    document.getElementById('hud-uid-badge').title = `User ID: ${userId}`;
+
+                    setupRealtimeListeners();
+                } else {
+                    userId = 'local-' + crypto.randomUUID();
+                    document.getElementById('hud-uid-badge').textContent = `ID: ${userId}`;
+                }
+            } catch (err) {
+                console.error('Cloud init fallback:', err);
+                userId = 'local-' + crypto.randomUUID();
+            }
+        }
+
+        function setupRealtimeListeners() {
+            if (!isCloudActive || !currentUser) return;
+
+            // RULE 1 & RULE 2: Simple collection paths + JS filtering/sorting + Error callbacks
+            const playersCol = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+            onSnapshot(playersCol, (snapshot) => {
+                const now = Date.now();
+                const seenIds = new Set();
+
+                snapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const pid = docSnap.id;
+                    // Consider active if updated within last 8 minutes
+                    if (data && (now - (data.lastActive || 0) < 8 * 60 * 1000)) {
+                        seenIds.add(pid);
+                        if (pid !== userId) {
+                            remotePlayersData.set(pid, data);
+                            syncRemotePlayer3D(pid, data);
+                        }
+                    }
+                });
+
+                // Remove disconnected players
+                for (const pid of remotePlayersData.keys()) {
+                    if (!seenIds.has(pid)) {
+                        remotePlayersData.delete(pid);
+                        removeRemotePlayer3D(pid);
+                    }
+                }
+                updateOnlineClassmatesUI();
+            }, (err) => {
+                console.error("Players listener error:", err);
+            });
+
+            const scoresCol = collection(db, 'artifacts', appId, 'public', 'data', 'scores');
+            onSnapshot(scoresCol, (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    const d = docSnap.data();
+                    if (d && d.name) {
+                        list.push({ id: docSnap.id, ...d });
+                    }
+                });
+                allScoresList = list;
+                // Restore existing score for this student if reconnecting
+                const mySaved = list.find(item => item.id === userId);
+                if (mySaved && !playerProfile.inWorld) {
+                    playerProfile.s1Score = mySaved.s1Score || 0;
+                    playerProfile.s1Time = mySaved.s1Time || 0;
+                    playerProfile.s2Score = mySaved.s2Score || 0;
+                    playerProfile.s2Time = mySaved.s2Time || 0;
+                    playerProfile.s3Score = mySaved.s3Score || 0;
+                    playerProfile.s3Time = mySaved.s3Time || 0;
+                    playerProfile.totalScore = (playerProfile.s1Score + playerProfile.s2Score + playerProfile.s3Score);
+                }
+                refreshRoomFilterOptions();
+                if (!document.getElementById('leaderboard-modal').classList.contains('hidden')) {
+                    renderLeaderboardTable();
+                }
+            }, (err) => {
+                console.error("Scores listener error:", err);
+            });
+
+            // Listen to shared Google Sheet Web App URL so the whole classroom syncs automatically once teacher sets it
+            const sheetConfigRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'googleSheet');
+            onSnapshot(sheetConfigRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    const cfg = docSnap.data();
+                    if (cfg && cfg.webAppUrl) {
+                        googleSheetWebAppUrl = cfg.webAppUrl.trim();
+                        const urlInput = document.getElementById('input-webapp-url');
+                        if (urlInput && !urlInput.value) urlInput.value = googleSheetWebAppUrl;
+                        updateSheetStatusBanner(true);
+                    } else {
+                        updateSheetStatusBanner(false);
+                    }
+                } else {
+                    updateSheetStatusBanner(false);
+                }
+            }, (err) => {
+                console.error("Sheet config listener error:", err);
+            });
+        }
+
+        function updateSheetStatusBanner(isConnected, lastSyncMsg = '') {
+            const dot = document.getElementById('sheet-status-dot');
+            const txt = document.getElementById('sheet-status-text');
+            const lastEl = document.getElementById('sheet-last-sync');
+            if (!dot || !txt) return;
+
+            if (isConnected && googleSheetWebAppUrl) {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse';
+                txt.textContent = 'เชื่อมต่อ Google Sheet (1HnORE5mes...beDvk) สำเร็จ — บันทึกคะแนนนักเรียนอัตโนมัติทุกครั้งที่จบด่าน';
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+                txt.textContent = 'เป้าหมายจัดเก็บ: Google Sheet (1HnORE5mes...beDvk) — กดปุ่ม "ตั้งค่าซิงค์" เพื่อเปิดส่งข้อมูลเข้าชีตอัตโนมัติ';
+            }
+            if (lastSyncMsg && lastEl) {
+                lastEl.textContent = lastSyncMsg;
+            }
+        }
+
+        async function pushRecordsToGoogleSheet(recordsArray, silent = false) {
+            if (!googleSheetWebAppUrl) {
+                if (!silent) {
+                    openSheetSetupModal();
+                    showToast('กรุณาตั้งค่า Web App URL ครั้งแรกเพื่อส่งคะแนนเข้า Google Sheet อัตโนมัติ', 'fa-solid fa-gear text-amber-600');
+                }
+                return false;
+            }
+            if (!recordsArray || recordsArray.length === 0) {
+                if (!silent) showToast('ยังไม่มีข้อมูลคะแนนสำหรับส่งเข้า Google Sheet', 'fa-solid fa-circle-info text-sky-600');
+                return false;
+            }
+
+            try {
+                await fetch(googleSheetWebAppUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        sheetId: GOOGLE_SHEET_ID,
+                        records: recordsArray
+                    })
+                });
+                const timeStr = new Date().toLocaleTimeString('th-TH');
+                updateSheetStatusBanner(true, `ซิงค์ลง Google Sheet ล่าสุดเมื่อ ${timeStr}`);
+                if (!silent) {
+                    sfxSuccess();
+                    showToast(`ส่งข้อมูลคะแนน ${recordsArray.length} รายการลง Google Sheet เรียบร้อยแล้ว!`, 'fa-solid fa-cloud-arrow-up text-emerald-600');
+                }
+                return true;
+            } catch (err) {
+                console.error('Google Sheet sync error:', err);
+                if (!silent) {
+                    showToast('เกิดข้อผิดพลาดในการส่งข้อมูลไป Google Sheet กรุณาตรวจสอบ URL', 'fa-solid fa-circle-exclamation text-rose-600');
+                }
+                return false;
+            }
+        }
+
+        window.openSheetSetupModal = function () {
+            sfxClick();
+            const urlInput = document.getElementById('input-webapp-url');
+            if (urlInput && googleSheetWebAppUrl) urlInput.value = googleSheetWebAppUrl;
+            document.getElementById('sheet-setup-modal').classList.remove('hidden');
+        };
+
+        window.closeSheetSetupModal = function () {
+            sfxClick();
+            document.getElementById('sheet-setup-modal').classList.add('hidden');
+        };
+
+        window.copyAppsScriptCode = function () {
+            const codeText = document.getElementById('apps-script-code').textContent;
+            const ta = document.createElement('textarea');
+            ta.value = codeText;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                sfxSuccess();
+                showToast('คัดลอกโค้ด Apps Script แล้ว! นำไปวางในเมนู Extensions > Apps Script ของชีตได้เลย', 'fa-solid fa-check text-emerald-600');
+            } catch (e) {
+                showToast('ไม่สามารถคัดลอกโค้ดอัตโนมัติได้', 'fa-solid fa-circle-exclamation text-rose-600');
+            }
+            document.body.removeChild(ta);
+        };
+
+        window.saveSheetWebAppConfig = async function () {
+            const inputVal = document.getElementById('input-webapp-url').value.trim();
+            if (!inputVal || !inputVal.startsWith('https://script.google.com/')) {
+                sfxError();
+                showToast('https://script.google.com/macros/s/AKfycbzBKMhpevUNrblBIPDmFA2XMO1gXVE-spWv67gLcmgSrEP4Zs1dNIm-aEFHgdJGBKNb/exec', 'fa-solid fa-triangle-exclamation text-amber-600');
+                return;
+            }
+            googleSheetWebAppUrl = inputVal;
+            updateSheetStatusBanner(true);
+
+            if (isCloudActive && currentUser) {
+                try {
+                    const sheetConfigRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'googleSheet');
+                    await setDoc(sheetConfigRef, {
+                        sheetId: GOOGLE_SHEET_ID,
+                        sheetUrl: GOOGLE_SHEET_URL,
+                        webAppUrl: googleSheetWebAppUrl,
+                        updatedAt: Date.now()
+                    });
+                } catch (e) {
+                    console.error('Save sheet config error:', e);
+                }
+            }
+
+            closeSheetSetupModal();
+            if (allScoresList.length > 0) {
+                await pushRecordsToGoogleSheet(allScoresList, false);
+            } else {
+                sfxSuccess();
+                showToast('เชื่อมต่อ Google Sheet สำเร็จ! เมื่อนักเรียนเล่นจบด่าน คะแนนจะถูกส่งเข้าชีตอัตโนมัติ', 'fa-solid fa-cloud-check text-emerald-600');
+            }
+        };
+
+        window.syncAllScoresToGoogleSheet = async function () {
+            sfxClick();
+            await pushRecordsToGoogleSheet(allScoresList, false);
+        };
+
+        let lastSyncTime = 0;
+        async function broadcastPlayerPresence(force = false) {
+            if (!playerProfile.inWorld || !localAvatar) return;
+            const now = Date.now();
+            if (!force && now - lastSyncTime < 260) return;
+            lastSyncTime = now;
+
+            if (!isCloudActive || !currentUser) return;
+            try {
+                const playerRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', userId);
+                await setDoc(playerRef, {
+                    userId: userId,
+                    name: playerProfile.name,
+                    studentNo: Number(playerProfile.studentNo),
+                    room: playerProfile.room,
+                    color: playerProfile.color,
+                    status: playerProfile.status,
+                    totalScore: playerProfile.totalScore,
+                    x: Number(localAvatar.position.x.toFixed(2)),
+                    y: Number(localAvatar.position.y.toFixed(2)),
+                    z: Number(localAvatar.position.z.toFixed(2)),
+                    rotY: Number(localAvatar.rotation.y.toFixed(2)),
+                    lastActive: now
+                });
+            } catch (e) {
+                console.error("Presence sync error:", e);
+            }
+        }
+
+        async function savePlayerScoreRecord() {
+            playerProfile.totalScore = playerProfile.s1Score + playerProfile.s2Score + playerProfile.s3Score;
+            updateHUDScoreDisplay();
+
+            const record = {
+                userId: userId,
+                name: playerProfile.name,
+                studentNo: Number(playerProfile.studentNo),
+                room: playerProfile.room,
+                s1Score: playerProfile.s1Score,
+                s1Time: playerProfile.s1Time,
+                s2Score: playerProfile.s2Score,
+                s2Time: playerProfile.s2Time,
+                s3Score: playerProfile.s3Score,
+                s3Time: playerProfile.s3Time,
+                totalTime: (playerProfile.s1Time + playerProfile.s2Time + playerProfile.s3Time),
+                totalScore: playerProfile.totalScore,
+                updatedAt: Date.now()
+            };
+
+            // Update local fallback list immediately
+            const idx = allScoresList.findIndex(r => r.id === userId);
+            if (idx >= 0) allScoresList[idx] = { id: userId, ...record };
+            else allScoresList.push({ id: userId, ...record });
+
+            // Automatically record/update student score in Google Sheet (1HnORE5mesJgNRCUkASw6066AYiXgetoVEAmmgkbeDvk)
+            if (googleSheetWebAppUrl) {
+                pushRecordsToGoogleSheet([record], true);
+            }
+
+            if (!isCloudActive || !currentUser) return;
+            try {
+                const scoreRef = doc(db, 'artifacts', appId, 'public', 'data', 'scores', userId);
+                await setDoc(scoreRef, record);
+            } catch (e) {
+                console.error("Score save error:", e);
+            }
+        }
+
+        /* =========================================================================
+           4. THREE.JS 3D WORLD, CHARACTERS, PORTALS & CAMERA
+           ========================================================================= */
+        let scene, camera, renderer, clock;
+        let localAvatar = null;
+        let localLabelEl = null;
+        const portalObjects = []; // { stageId, group, ring, crystal, pos }
+        const floatingDecor = [];
+        let waterMesh = null;
+
+        // Movement & Camera State
+        const keysPressed = {};
+        const joystickVec = { x: 0, y: 0 };
+        let cameraYaw = 0;
+        let cameraPitch = 0.42;
+        let isDraggingCamera = false;
+        let prevMouse = { x: 0, y: 0 };
+        let nearbyStageId = null;
+
+        function init3DWorld() {
+            const container = document.getElementById('game-canvas-container');
+            scene = new THREE.Scene();
+            // Bright Daylight Sky Pastel Blue
+            scene.background = new THREE.Color(0xcffafe);
+            scene.fog = new THREE.FogExp2(0xdbeafe, 0.0075);
+
+            camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 250);
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+
+            // Soft Bright Natural Lighting
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0xbae6fd, 1.05);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+            dirLight.position.set(25, 45, 24);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 110;
+            const d = 42;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            buildIslandEnvironment();
+            buildStagePortals();
+
+            // Create local explorer avatar at spawn plaza
+            localAvatar = createExplorerCharacter(playerProfile.color);
+            localAvatar.position.set(0, 0, 12);
+            scene.add(localAvatar);
+
+            localLabelEl = createFloatingLabelDOM(true);
+            updateLocalLabelContent();
+
+            setupInputHandlers();
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function buildIslandEnvironment() {
+            // Crystal Clear Light Turquoise Ocean
+            const waterGeo = new THREE.CylinderGeometry(130, 130, 1, 48);
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x7dd3fc,
+                roughness: 0.15,
+                metalness: 0.1,
+                transparent: true,
+                opacity: 0.88
+            });
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.y = -2.2;
+            scene.add(waterMesh);
+
+            // Main Floating Island Base (Warm Light Cliff + Fresh Meadow Grass)
+            const rockGeo = new THREE.CylinderGeometry(39, 26, 5, 12);
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, flatShading: true });
+            const rock = new THREE.Mesh(rockGeo, rockMat);
+            rock.position.y = -2.6;
+            scene.add(rock);
+
+            const grassGeo = new THREE.CylinderGeometry(40, 39, 0.8, 24);
+            const grassMat = new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.85 });
+            const grass = new THREE.Mesh(grassGeo, grassMat);
+            grass.position.y = -0.4;
+            grass.receiveShadow = true;
+            scene.add(grass);
+
+            // Central Spawn White Marble Plaza
+            const plazaGeo = new THREE.CylinderGeometry(8.5, 9, 0.25, 32);
+            const plazaMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.35 });
+            const plaza = new THREE.Mesh(plazaGeo, plazaMat);
+            plaza.position.set(0, 0.05, 8);
+            plaza.receiveShadow = true;
+            scene.add(plaza);
+
+            const plazaRingGeo = new THREE.RingGeometry(7.6, 8.2, 32);
+            const plazaRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
+            const plazaRing = new THREE.Mesh(plazaRingGeo, plazaRingMat);
+            plazaRing.rotation.x = -Math.PI / 2;
+            plazaRing.position.set(0, 0.19, 8);
+            scene.add(plazaRing);
+
+            // Clean Light Stone Pathways from Plaza (0, 8) to the 3 Stage Portals
+            createPathway(0, 8, -20, -10, 0x06b6d4); // To Stage 1
+            createPathway(0, 8, 0, -24, 0xf59e0b);   // To Stage 2
+            createPathway(0, 8, 20, -10, 0xa855f7);  // To Stage 3
+
+            // Decorative Fresh Stylized Trees
+            const treePositions = [
+                [-12, 16], [12, 16], [-26, 6], [26, 6], [-28, -20], [28, -20],
+                [-13, -27], [13, -27], [-8, -6], [8, -6], [-22, 18], [22, 18]
+            ];
+            treePositions.forEach(([tx, tz], i) => {
+                const tree = createStylizedTree(i % 2 === 0 ? 0x4ade80 : 0x34d399);
+                tree.position.set(tx, 0, tz);
+                const s = 0.85 + (i % 3) * 0.2;
+                tree.scale.set(s, s, s);
+                scene.add(tree);
+            });
+
+            // Soft Fluffy White Clouds & Pastel Crystals in the Sky
+            const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+            for (let c = 0; c < 10; c++) {
+                const cAngle = (c / 10) * Math.PI * 2;
+                const cRadius = 45 + (c % 3) * 10;
+                const cloudGroup = new THREE.Group();
+                const p1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 1), cloudMat);
+                const p2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9, 1), cloudMat);
+                p2.position.set(2.1, -0.3, 0.4);
+                const p3 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8, 1), cloudMat);
+                p3.position.set(-2.0, -0.4, -0.3);
+                cloudGroup.add(p1, p2, p3);
+                cloudGroup.position.set(Math.cos(cAngle) * cRadius, 15 + (c % 4) * 3, Math.sin(cAngle) * cRadius);
+                scene.add(cloudGroup);
+                floatingDecor.push({ mesh: cloudGroup, baseY: cloudGroup.position.y, phase: c * 0.9 });
+            }
+
+            const skyColors = [0x38bdf8, 0xfbbf24, 0xc084fc, 0xf472b6];
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                const radius = 28 + (i % 3) * 5;
+                const gemGeo = new THREE.OctahedronGeometry(0.8, 0);
+                const gemMat = new THREE.MeshStandardMaterial({
+                    color: skyColors[i % skyColors.length],
+                    emissive: skyColors[i % skyColors.length],
+                    emissiveIntensity: 0.25,
+                    flatShading: true
+                });
+                const gem = new THREE.Mesh(gemGeo, gemMat);
+                gem.position.set(Math.cos(angle) * radius, 6.5 + (i % 4) * 2, Math.sin(angle) * radius);
+                scene.add(gem);
+                floatingDecor.push({ mesh: gem, baseY: gem.position.y, phase: i * 0.7 });
+            }
+        }
+
+        function createPathway(x1, z1, x2, z2, glowColor) {
+            const dx = x2 - x1;
+            const dz = z2 - z1;
+            const len = Math.hypot(dx, dz);
+            const angle = Math.atan2(dx, dz);
+
+            const roadGeo = new THREE.BoxGeometry(2.8, 0.12, len);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+            const road = new THREE.Mesh(roadGeo, roadMat);
+            road.position.set((x1 + x2) / 2, 0.04, (z1 + z2) / 2);
+            road.rotation.y = angle;
+            road.receiveShadow = true;
+            scene.add(road);
+
+            const stripGeo = new THREE.BoxGeometry(0.35, 0.15, len);
+            const stripMat = new THREE.MeshBasicMaterial({ color: glowColor });
+            const strip = new THREE.Mesh(stripGeo, stripMat);
+            strip.position.set((x1 + x2) / 2, 0.06, (z1 + z2) / 2);
+            strip.rotation.y = angle;
+            scene.add(strip);
+        }
+
+        function createStylizedTree(leafColor) {
+            const g = new THREE.Group();
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.35, 0.55, 2.2, 7),
+                new THREE.MeshStandardMaterial({ color: 0x78350f, flatShading: true })
+            );
+            trunk.position.y = 1.1;
+            trunk.castShadow = true;
+            g.add(trunk);
+
+            const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, flatShading: true });
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.8, 7), leafMat);
+            c1.position.y = 3.1;
+            c1.castShadow = true;
+            g.add(c1);
+
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.3, 7), leafMat);
+            c2.position.y = 4.6;
+            c2.castShadow = true;
+            g.add(c2);
+            return g;
+        }
+
+        function buildStagePortals() {
+            const configs = [
+                { stageId: 1, x: -20, z: -10, color: 0x06b6d4, title: "ด่านที่ 1: แบบลำดับ", sub: "30 คะแนน • 3 นาที" },
+                { stageId: 2, x: 0, z: -24, color: 0xf59e0b, title: "ด่านที่ 2: แบบทางเลือก", sub: "35 คะแนน • 3 นาที" },
+                { stageId: 3, x: 20, z: -10, color: 0xa855f7, title: "ด่านที่ 3: แบบวนซ้ำ", sub: "35 คะแนน • 3 นาที" }
+            ];
+
+            configs.forEach(cfg => {
+                const group = new THREE.Group();
+                group.position.set(cfg.x, 0, cfg.z);
+
+                // Stepped White Temple Base
+                const base1 = new THREE.Mesh(
+                    new THREE.CylinderGeometry(4.8, 5.4, 0.5, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.3 })
+                );
+                base1.position.y = 0.25;
+                base1.receiveShadow = true;
+                group.add(base1);
+
+                // Glowing Floor Pad
+                const pad = new THREE.Mesh(
+                    new THREE.CylinderGeometry(3.6, 3.6, 0.18, 24),
+                    new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.3 })
+                );
+                pad.position.y = 0.55;
+                group.add(pad);
+
+                // Two Clean Quartz Pillars
+                const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.15, roughness: 0.3 });
+                [-2.8, 2.8].forEach(px => {
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.8, 5.8, 0.8), pillarMat);
+                    pillar.position.set(px, 3.1, 0);
+                    pillar.castShadow = true;
+                    group.add(pillar);
+                });
+
+                // Top Arch Beam
+                const arch = new THREE.Mesh(
+                    new THREE.BoxGeometry(7.2, 0.9, 1.1),
+                    new THREE.MeshStandardMaterial({ color: cfg.color, emissive: cfg.color, emissiveIntensity: 0.2 })
+                );
+                arch.position.y = 6.2;
+                group.add(arch);
+
+                // Rotating Portal Energy Torus
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(2.1, 0.16, 12, 36),
+                    new THREE.MeshBasicMaterial({ color: cfg.color })
+                );
+                ring.position.y = 3.4;
+                group.add(ring);
+
+                // Center Shape Icon inside Portal representing Flowchart Concept!
+                let centerGeo;
+                if (cfg.stageId === 1) centerGeo = new THREE.BoxGeometry(1.5, 1.0, 0.5); // Process Rectangle
+                else if (cfg.stageId === 2) centerGeo = new THREE.OctahedronGeometry(1.1, 0); // Decision Diamond
+                else centerGeo = new THREE.TorusKnotGeometry(0.75, 0.22, 48, 8); // Loop Knot
+
+                const crystal = new THREE.Mesh(
+                    centerGeo,
+                    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: cfg.color, emissiveIntensity: 0.55, roughness: 0.2 })
+                );
+                crystal.position.y = 3.4;
+                group.add(crystal);
+
+                // Point Light
+                const ptLight = new THREE.PointLight(cfg.color, 1.0, 14);
+                ptLight.position.set(0, 3.5, 1.5);
+                group.add(ptLight);
+
+                // Face toward spawn plaza (0, 8)
+                group.lookAt(0, 0, 8);
+                scene.add(group);
+
+                // Create 3D Portal Banner Label in HTML Overlay (Bright Clean Card)
+                const bannerEl = document.createElement('div');
+                bannerEl.className = 'player-label';
+                bannerEl.innerHTML = `
+                    <div class="px-3.5 py-1.5 rounded-xl bg-white border-2 border-sky-400 shadow-lg">
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900">${cfg.title}</div>
+                        <div class="text-[11px] font-bold text-sky-800">${cfg.sub}</div>
+                    </div>
+                `;
+                document.getElementById('labels-container').appendChild(bannerEl);
+
+                portalObjects.push({
+                    stageId: cfg.stageId,
+                    title: cfg.title,
+                    group,
+                    ring,
+                    crystal,
+                    bannerEl,
+                    pos: new THREE.Vector3(cfg.x, 0, cfg.z)
+                });
+            });
+        }
+
+        function createExplorerCharacter(hexColor) {
+            const charGroup = new THREE.Group();
+            const mainMat = new THREE.MeshStandardMaterial({ color: hexColor, roughness: 0.35, metalness: 0.2 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+            const visorMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+
+            // Torso
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.6), mainMat);
+            body.position.y = 1.35;
+            body.castShadow = true;
+            charGroup.add(body);
+
+            // Backpack
+            const pack = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.85, 0.35), darkMat);
+            pack.position.set(0, 1.4, -0.42);
+            charGroup.add(pack);
+
+            // Head
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.8, 0.8), mainMat);
+            head.position.y = 2.42;
+            head.castShadow = true;
+            charGroup.add(head);
+
+            // Glowing Visor (Front faces +Z)
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 0.08), visorMat);
+            visor.position.set(0, 2.45, 0.41);
+            charGroup.add(visor);
+
+            // Antenna
+            const antStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35), darkMat);
+            antStem.position.set(0, 2.95, 0);
+            charGroup.add(antStem);
+            const antBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), visorMat);
+            antBulb.position.set(0, 3.15, 0);
+            charGroup.add(antBulb);
+
+            // Limbs for walking animation
+            const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.75, 0.36), darkMat);
+            leftLeg.position.set(-0.24, 0.42, 0);
+            leftLeg.castShadow = true;
+            charGroup.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.75, 0.36), darkMat);
+            rightLeg.position.set(0.24, 0.42, 0);
+            rightLeg.castShadow = true;
+            charGroup.add(rightLeg);
+
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.3), mainMat);
+            leftArm.position.set(-0.66, 1.35, 0);
+            charGroup.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.3), mainMat);
+            rightArm.position.set(0.66, 1.35, 0);
+            charGroup.add(rightArm);
+
+            charGroup.userData = { leftLeg, rightLeg, leftArm, rightArm, mainMat, walkPhase: 0 };
+            return charGroup;
+        }
+
+        function setCharacterColor(charGroup, hexColor) {
+            if (charGroup && charGroup.userData.mainMat) {
+                charGroup.userData.mainMat.color.set(hexColor);
+            }
+        }
+
+        function animateCharacterLimbs(charGroup, isMoving, dt) {
+            const ud = charGroup.userData;
+            if (!ud) return;
+            if (isMoving) {
+                ud.walkPhase += dt * 11;
+                const swing = Math.sin(ud.walkPhase) * 0.55;
+                ud.leftLeg.rotation.x = swing;
+                ud.rightLeg.rotation.x = -swing;
+                ud.leftArm.rotation.x = -swing * 0.8;
+                ud.rightArm.rotation.x = swing * 0.8;
+            } else {
+                ud.leftLeg.rotation.x *= 0.85;
+                ud.rightLeg.rotation.x *= 0.85;
+                ud.leftArm.rotation.x *= 0.85;
+                ud.rightArm.rotation.x *= 0.85;
+            }
+        }
+
+        function createFloatingLabelDOM(isSelf = false) {
+            const el = document.createElement('div');
+            el.className = 'player-label';
+            document.getElementById('labels-container').appendChild(el);
+            return el;
+        }
+
+        function updateLocalLabelContent() {
+            if (!localLabelEl || !playerProfile.inWorld) {
+                if (localLabelEl) localLabelEl.style.opacity = '0';
+                return;
+            }
+            localLabelEl.style.opacity = '1';
+            localLabelEl.innerHTML = `
+                <div class="inline-flex flex-col items-center">
+                    <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-sky-100 border border-sky-500 text-sky-950 font-extrabold mb-0.5 shadow-sm">
+                        ${escapeHtml(playerProfile.status)} • ${playerProfile.totalScore} คะแนน
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-lg bg-white border-2 border-sky-600 text-slate-900 text-xs font-extrabold shadow-md">
+                        [${escapeHtml(playerProfile.room)}] เลขที่ ${escapeHtml(String(playerProfile.studentNo))} ${escapeHtml(playerProfile.name)} (คุณ)
+                    </span>
+                </div>
+            `;
+        }
+
+        function syncRemotePlayer3D(pid, data) {
+            if (!scene) return;
+            let mesh = remotePlayerMeshes.get(pid);
+            if (!mesh) {
+                mesh = createExplorerCharacter(data.color || '#ec4899');
+                mesh.position.set(data.x || 0, data.y || 0, data.z || 12);
+                mesh.userData.targetPos = new THREE.Vector3(data.x || 0, data.y || 0, data.z || 12);
+                mesh.userData.targetRotY = data.rotY || 0;
+                scene.add(mesh);
+                remotePlayerMeshes.set(pid, mesh);
+            } else {
+                setCharacterColor(mesh, data.color || '#ec4899');
+                mesh.userData.targetPos.set(data.x || 0, data.y || 0, data.z || 12);
+                mesh.userData.targetRotY = data.rotY || 0;
+            }
+
+            let label = remotePlayerLabels.get(pid);
+            if (!label) {
+                label = createFloatingLabelDOM(false);
+                remotePlayerLabels.set(pid, label);
+            }
+            const isDoingStage = data.status && data.status.includes('กำลังทำด่าน');
+            const badgeClass = isDoingStage
+                ? 'bg-amber-200 border border-amber-500 text-amber-950 animate-pulse'
+                : 'bg-indigo-100 border border-indigo-400 text-indigo-950';
+
+            label.innerHTML = `
+                <div class="inline-flex flex-col items-center">
+                    <span class="text-[10px] px-2.5 py-0.5 rounded-full ${badgeClass} font-bold mb-0.5 shadow-sm">
+                        ${escapeHtml(data.status || 'สำรวจแมป')} • ${Number(data.totalScore || 0)} คะแนน
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-lg bg-white border-2 border-slate-400 text-slate-900 text-xs font-bold shadow-md">
+                        [${escapeHtml(data.room || '-')}] เลขที่ ${escapeHtml(String(data.studentNo || '-'))} ${escapeHtml(data.name || 'เพื่อน')}
+                    </span>
+                </div>
+            `;
+        }
+
+        function removeRemotePlayer3D(pid) {
+            const mesh = remotePlayerMeshes.get(pid);
+            if (mesh && scene) scene.remove(mesh);
+            remotePlayerMeshes.delete(pid);
+
+            const label = remotePlayerLabels.get(pid);
+            if (label && label.parentNode) label.parentNode.removeChild(label);
+            remotePlayerLabels.delete(pid);
+        }
+
+        function project3DLabel(worldPos, domEl, yOffset = 3.55) {
+            if (!domEl || !camera) return;
+            const v = worldPos.clone();
+            v.y += yOffset;
+            v.project(camera);
+
+            if (v.z > 1) {
+                domEl.style.display = 'none';
+                return;
+            }
+            const x = (v.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-v.y * 0.5 + 0.5) * window.innerHeight;
+            domEl.style.display = 'block';
+            domEl.style.left = `${x}px`;
+            domEl.style.top = `${y}px`;
+        }
+
+        function setupInputHandlers() {
+            window.addEventListener('keydown', (e) => {
+                keysPressed[e.code] = true;
+                if (e.code === 'KeyE' && nearbyStageId && document.getElementById('stage-modal').classList.contains('hidden') && playerProfile.inWorld) {
+                    enterNearbyStage();
+                }
+            });
+            window.addEventListener('keyup', (e) => {
+                keysPressed[e.code] = false;
+            });
+
+            // Camera Orbit Drag on Canvas
+            const canvasEl = renderer.domElement;
+            canvasEl.addEventListener('mousedown', (e) => {
+                isDraggingCamera = true;
+                prevMouse.x = e.clientX;
+                prevMouse.y = e.clientY;
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!isDraggingCamera) return;
+                const dx = e.clientX - prevMouse.x;
+                const dy = e.clientY - prevMouse.y;
+                prevMouse.x = e.clientX;
+                prevMouse.y = e.clientY;
+                cameraYaw -= dx * 0.006;
+                cameraPitch = Math.max(0.15, Math.min(1.05, cameraPitch + dy * 0.005));
+            });
+            window.addEventListener('mouseup', () => { isDraggingCamera = false; });
+
+            // Touch Camera Drag (right half of screen)
+            canvasEl.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    prevMouse.x = e.touches[0].clientX;
+                    prevMouse.y = e.touches[0].clientY;
+                }
+            }, { passive: true });
+            canvasEl.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    const dx = e.touches[0].clientX - prevMouse.x;
+                    const dy = e.touches[0].clientY - prevMouse.y;
+                    prevMouse.x = e.touches[0].clientX;
+                    prevMouse.y = e.touches[0].clientY;
+                    cameraYaw -= dx * 0.006;
+                    cameraPitch = Math.max(0.15, Math.min(1.05, cameraPitch + dy * 0.005));
+                }
+            }, { passive: true });
+
+            // Virtual Joystick Setup
+            const zone = document.getElementById('joystick-zone');
+            const knob = document.getElementById('joystick-knob');
+            let joyActive = false;
+
+            const handleJoyMove = (clientX, clientY) => {
+                const rect = zone.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const maxR = rect.width / 2 - 18;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist > maxR) {
+                    dx = (dx / dist) * maxR;
+                    dy = (dy / dist) * maxR;
+                }
+                knob.style.transform = `translate(${dx}px, ${dy}px)`;
+                joystickVec.x = dx / maxR;
+                joystickVec.y = dy / maxR;
+            };
+
+            const resetJoy = () => {
+                joyActive = false;
+                knob.style.transform = `translate(0px, 0px)`;
+                joystickVec.x = 0;
+                joystickVec.y = 0;
+            };
+
+            zone.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                joyActive = true;
+                zone.setPointerCapture(e.pointerId);
+                handleJoyMove(e.clientX, e.clientY);
+            });
+            zone.addEventListener('pointermove', (e) => {
+                if (!joyActive) return;
+                e.stopPropagation();
+                handleJoyMove(e.clientX, e.clientY);
+            });
+            zone.addEventListener('pointerup', resetJoy);
+            zone.addEventListener('pointercancel', resetJoy);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.teleportToStage = function (stageId) {
+            if (!localAvatar || !STAGE_CONFIG[stageId]) return;
+            sfxClick();
+            const p = STAGE_CONFIG[stageId].portalPos;
+            // Place player slightly in front of portal facing it
+            const dirToCenter = new THREE.Vector2(-p.x, 8 - p.z).normalize();
+            localAvatar.position.set(p.x + dirToCenter.x * 3.8, 0, p.z + dirToCenter.y * 3.8);
+            localAvatar.lookAt(p.x, 0, p.z);
+            broadcastPlayerPresence(true);
+            showToast(`วาร์ปมายังหน้า ${STAGE_CONFIG[stageId].name}`, 'fa-solid fa-bolt text-amber-600');
+        };
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            if (!renderer || !scene || !camera) return;
+
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = clock.getElapsedTime();
+
+            // Animate portals & floating crystals
+            portalObjects.forEach(p => {
+                p.ring.rotation.z = elapsed * 1.1;
+                p.crystal.rotation.y = elapsed * 1.4;
+                p.crystal.rotation.x = Math.sin(elapsed * 1.2) * 0.35;
+                project3DLabel(p.pos, p.bannerEl, 7.2);
+            });
+
+            floatingDecor.forEach(item => {
+                item.mesh.rotation.y += dt * 0.8;
+                item.mesh.position.y = item.baseY + Math.sin(elapsed * 1.5 + item.phase) * 0.65;
+            });
+
+            if (waterMesh) {
+                waterMesh.position.y = -2.2 + Math.sin(elapsed * 1.3) * 0.12;
+            }
+
+            // Player Movement (when not inside stage modal)
+            const stageModalOpen = !document.getElementById('stage-modal').classList.contains('hidden');
+            let isMoving = false;
+
+            if (playerProfile.inWorld && localAvatar && !stageModalOpen) {
+                let moveX = joystickVec.x;
+                let moveZ = joystickVec.y;
+
+                if (keysPressed['KeyW'] || keysPressed['ArrowUp']) moveZ -= 1;
+                if (keysPressed['KeyS'] || keysPressed['ArrowDown']) moveZ += 1;
+                if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) moveX -= 1;
+                if (keysPressed['KeyD'] || keysPressed['ArrowRight']) moveX += 1;
+
+                const mag = Math.hypot(moveX, moveZ);
+                if (mag > 0.05) {
+                    isMoving = true;
+                    const normX = moveX / Math.max(1, mag);
+                    const normZ = moveZ / Math.max(1, mag);
+
+                    // Move relative to cameraYaw
+                    const cos = Math.cos(cameraYaw);
+                    const sin = Math.sin(cameraYaw);
+                    const worldDX = normX * cos + normZ * sin;
+                    const worldDZ = -normX * sin + normZ * cos;
+
+                    const speed = 11.5;
+                    localAvatar.position.x += worldDX * speed * dt;
+                    localAvatar.position.z += worldDZ * speed * dt;
+
+                    // Keep inside island boundary (radius 36.5)
+                    const r = Math.hypot(localAvatar.position.x, localAvatar.position.z);
+                    if (r > 36.5) {
+                        localAvatar.position.x = (localAvatar.position.x / r) * 36.5;
+                        localAvatar.position.z = (localAvatar.position.z / r) * 36.5;
+                    }
+
+                    localAvatar.rotation.y = Math.atan2(worldDX, worldDZ);
+                    broadcastPlayerPresence(false);
+                }
+
+                // Check proximity to any of the 3 Stage Portals
+                let foundStage = null;
+                for (const p of portalObjects) {
+                    const dist = localAvatar.position.distanceTo(p.pos);
+                    if (dist < 5.6) {
+                        foundStage = p.stageId;
+                        break;
+                    }
+                }
+                if (foundStage !== nearbyStageId) {
+                    nearbyStageId = foundStage;
+                    const promptBox = document.getElementById('portal-prompt');
+                    if (nearbyStageId) {
+                        document.getElementById('prompt-stage-title').textContent = `เข้าสู่ ${STAGE_CONFIG[nearbyStageId].name}`;
+                        promptBox.classList.remove('hidden');
+                        sfxClick();
+                    } else {
+                        promptBox.classList.add('hidden');
+                    }
+                }
+            }
+
+            if (localAvatar) {
+                animateCharacterLimbs(localAvatar, isMoving, dt);
+
+                // Smooth 3rd-person follow camera
+                const camDist = 13.5;
+                const targetCamX = localAvatar.position.x + Math.sin(cameraYaw) * Math.cos(cameraPitch) * camDist;
+                const targetCamZ = localAvatar.position.z + Math.cos(cameraYaw) * Math.cos(cameraPitch) * camDist;
+                const targetCamY = localAvatar.position.y + Math.sin(cameraPitch) * camDist + 1.8;
+
+                camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.14);
+                camera.lookAt(localAvatar.position.x, localAvatar.position.y + 2.1, localAvatar.position.z);
+
+                if (playerProfile.inWorld) {
+                    project3DLabel(localAvatar.position, localLabelEl, 3.55);
+                }
+            }
+
+            // Smoothly interpolate remote classmates
+            remotePlayerMeshes.forEach((mesh, pid) => {
+                const target = mesh.userData.targetPos;
+                if (target) {
+                    const dist = mesh.position.distanceTo(target);
+                    mesh.position.lerp(target, 0.15);
+                    animateCharacterLimbs(mesh, dist > 0.08, dt);
+                }
+                if (typeof mesh.userData.targetRotY === 'number') {
+                    mesh.rotation.y += (mesh.userData.targetRotY - mesh.rotation.y) * 0.15;
+                }
+                const label = remotePlayerLabels.get(pid);
+                if (label) project3DLabel(mesh.position, label, 3.55);
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        /* =========================================================================
+           5. LOGIN & CLASSMATES LIVE FEED UI
+           ========================================================================= */
+        document.querySelectorAll('.color-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                sfxClick();
+                document.querySelectorAll('.color-btn').forEach(b => {
+                    b.classList.remove('ring-4', 'ring-sky-400', 'scale-110');
+                    b.classList.add('opacity-80');
+                });
+                btn.classList.add('ring-4', 'ring-sky-400', 'scale-110');
+                btn.classList.remove('opacity-80');
+                playerProfile.color = btn.dataset.color;
+                if (localAvatar) setCharacterColor(localAvatar, playerProfile.color);
+            });
+        });
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            initAudio();
+            const nameVal = document.getElementById('input-name').value.trim();
+            const noVal = document.getElementById('input-no').value.trim();
+            const roomVal = document.getElementById('input-room').value.trim();
+
+            if (!nameVal || !noVal || !roomVal) {
+                const errEl = document.getElementById('login-error');
+                errEl.textContent = 'กรุณากรอก ชื่อ-สกุล เลขที่ และห้องเรียนให้ครบถ้วน';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            playerProfile.name = nameVal;
+            playerProfile.studentNo = Number(noVal);
+            playerProfile.room = roomVal;
+            playerProfile.inWorld = true;
+            playerProfile.status = 'สำรวจแมป 3D';
+
+            setCharacterColor(localAvatar, playerProfile.color);
+            document.getElementById('hud-avatar-dot').style.backgroundColor = playerProfile.color;
+            document.getElementById('hud-player-name').textContent = `เลขที่ ${playerProfile.studentNo} ${playerProfile.name}`;
+            document.getElementById('hud-player-room').textContent = `ห้อง ${playerProfile.room}`;
+            updateHUDScoreDisplay();
+            updateLocalLabelContent();
+
+            document.getElementById('login-modal').classList.add('hidden');
+            document.getElementById('world-hud').classList.remove('hidden');
+
+            sfxSuccess();
+            showToast(`ยินดีต้อนรับ ${playerProfile.name} เข้าสู่อาณาจักรผังงาน 3D!`, 'fa-solid fa-rocket text-sky-600');
+
+            await broadcastPlayerPresence(true);
+            await savePlayerScoreRecord();
+            updateOnlineClassmatesUI();
+        });
+
+        function updateHUDScoreDisplay() {
+            playerProfile.totalScore = playerProfile.s1Score + playerProfile.s2Score + playerProfile.s3Score;
+            document.getElementById('hud-total-score').textContent = playerProfile.totalScore;
+            document.getElementById('hud-s1').textContent = `${playerProfile.s1Score}/30`;
+            document.getElementById('hud-s2').textContent = `${playerProfile.s2Score}/35`;
+            document.getElementById('hud-s3').textContent = `${playerProfile.s3Score}/35`;
+            updateLocalLabelContent();
+        }
+
+        function updateOnlineClassmatesUI() {
+            const totalOnline = remotePlayersData.size + (playerProfile.inWorld ? 1 : 0);
+            document.getElementById('hud-online-count').textContent = totalOnline;
+
+            const listEl = document.getElementById('live-classmates-list');
+            const peers = Array.from(remotePlayersData.values());
+
+            if (peers.length === 0) {
+                listEl.innerHTML = `<div class="text-slate-700 font-medium text-[11px]">ยังไม่มีเพื่อนคนอื่นออนไลน์ในขณะนี้ (ให้เพื่อนเปิดเข้าเล่นพร้อมกันได้เลย!)</div>`;
+                return;
+            }
+
+            // Sort classmates in same room first
+            peers.sort((a, b) => {
+                const sameA = a.room === playerProfile.room ? 0 : 1;
+                const sameB = b.room === playerProfile.room ? 0 : 1;
+                return sameA - sameB || (b.totalScore || 0) - (a.totalScore || 0);
+            });
+
+            listEl.innerHTML = peers.map(p => {
+                const busy = p.status && p.status.includes('กำลังทำด่าน');
+                return `
+                    <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-300">
+                        <div class="truncate pr-2">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full mr-1 border border-slate-400" style="background:${escapeHtml(p.color || '#38bdf8')}"></span>
+                            <span class="font-bold text-slate-900">${escapeHtml(p.name || '-')}</span>
+                            <span class="text-[10px] font-semibold text-slate-700">(${escapeHtml(p.room || '-')})</span>
+                        </div>
+                        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${busy ? 'bg-amber-200 text-amber-950' : 'bg-sky-100 text-sky-900'} shrink-0">
+                            ${escapeHtml(p.status || 'สำรวจแมป')}
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Keep presence heartbeat alive every 15s even when standing still
+        setInterval(() => {
+            if (playerProfile.inWorld) broadcastPlayerPresence(true);
+        }, 15000);
+
+        /* =========================================================================
+           6. INTERACTIVE FLOWCHART GAMEPLAY ENGINE (STAGES 1, 2, 3)
+           ========================================================================= */
+        let activeStage = null; // { cfg, questions: [q1, q2], currentIdx: 0, timeLeft: 180, timerId, mistakes: 0, selectedBlockId: null, slots: [] }
+
+        window.enterNearbyStage = function () {
+            if (!nearbyStageId) return;
+            startStageSession(nearbyStageId);
+        };
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function startStageSession(stageId) {
+            sfxClick();
+            const cfg = STAGE_CONFIG[stageId];
+            // Pick 2 random questions from this stage's pool
+            const pickedQuestions = shuffleArray(QUESTION_POOL[stageId]).slice(0, 2);
+
+            if (activeStage && activeStage.timerId) clearInterval(activeStage.timerId);
+
+            activeStage = {
+                stageId,
+                cfg,
+                questions: pickedQuestions,
+                currentIdx: 0,
+                timeLeft: cfg.timeLimit, // 180 seconds = 3 minutes
+                mistakes: 0,
+                completedCount: 0,
+                selectedBlockId: null,
+                slots: [],
+                shuffledBank: [],
+                timerId: null
+            };
+
+            // Update multiplayer live status so classmates see which stage we're tackling!
+            playerProfile.status = cfg.shortStatus;
+            updateLocalLabelContent();
+            broadcastPlayerPresence(true);
+
+            // Configure Modal Header
+            const badge = document.getElementById('stage-badge-icon');
+            badge.textContent = stageId;
+            badge.style.backgroundColor = cfg.colorHex;
+            document.getElementById('stage-modal-title').textContent = cfg.name;
+            document.getElementById('stage-modal-subtitle').textContent = cfg.subtitle;
+            document.getElementById('stage-modal').classList.remove('hidden');
+            document.getElementById('portal-prompt').classList.add('hidden');
+
+            loadStagePuzzleQuestion(0);
+            updateStageTimerUI();
+
+            activeStage.timerId = setInterval(() => {
+                if (!activeStage) return;
+                activeStage.timeLeft--;
+                updateStageTimerUI();
+                if (activeStage.timeLeft <= 0) {
+                    clearInterval(activeStage.timerId);
+                    handleStageTimeUp();
+                }
+            }, 1000);
+        }
+
+        function updateStageTimerUI() {
+            if (!activeStage) return;
+            const mins = String(Math.floor(Math.max(0, activeStage.timeLeft) / 60)).padStart(2, '0');
+            const secs = String(Math.max(0, activeStage.timeLeft) % 60).padStart(2, '0');
+            const timerEl = document.getElementById('stage-timer');
+            timerEl.textContent = `${mins}:${secs}`;
+            if (activeStage.timeLeft <= 30) {
+                timerEl.className = 'font-mono font-bold text-lg text-rose-600 animate-pulse leading-tight';
+            } else {
+                timerEl.className = 'font-mono font-bold text-lg text-emerald-600 leading-tight';
+            }
+        }
+
+        function loadStagePuzzleQuestion(qIdx) {
+            const q = activeStage.questions[qIdx];
+            activeStage.currentIdx = qIdx;
+            activeStage.selectedBlockId = null;
+            activeStage.slots = new Array(q.steps.length).fill(null);
+            activeStage.shuffledBank = shuffleArray(q.steps);
+
+            document.getElementById('stage-question-progress').textContent = `ข้อที่ ${qIdx + 1} / ${activeStage.questions.length}`;
+            document.getElementById('puzzle-problem-text').textContent = q.problem;
+            setPuzzleFeedback('แตะเลือกคำสั่งจากคลังทางซ้าย แล้วแตะวางในช่องว่างของผังงานให้ครบ', 'text-slate-800');
+
+            renderPuzzleBankAndBoard();
+        }
+
+        function setPuzzleFeedback(msg, colorClass) {
+            const el = document.getElementById('puzzle-feedback');
+            el.className = `text-xs sm:text-sm font-medium flex-1 ${colorClass}`;
+            el.innerHTML = msg;
+        }
+
+        function getShapeLabelThai(shape) {
+            if (shape === 'start_end') return 'เริ่มต้น/สิ้นสุด';
+            if (shape === 'io') return 'รับค่า/แสดงผล';
+            if (shape === 'process') return 'ประมวลผล';
+            if (shape === 'decision') return 'เงื่อนไขตัดสินใจ';
+            return '';
+        }
+
+        function renderPuzzleBankAndBoard() {
+            if (!activeStage) return;
+            const q = activeStage.questions[activeStage.currentIdx];
+            const bankEl = document.getElementById('blocks-bank');
+
+            const placedIds = new Set(activeStage.slots.filter(Boolean));
+            const filledCount = placedIds.size;
+            document.getElementById('slots-filled-count').textContent = `ต่อแล้ว ${filledCount} / ${q.steps.length} ช่อง`;
+
+            // Render Shuffled Bank
+            bankEl.innerHTML = activeStage.shuffledBank.map(step => {
+                const isUsed = placedIds.has(step.id);
+                const isSelected = activeStage.selectedBlockId === step.id;
+                if (isUsed) {
+                    return `
+                        <div class="px-3 py-2.5 rounded-xl border border-dashed border-slate-400 bg-slate-100 text-slate-600 font-medium text-xs flex items-center justify-between">
+                            <span><i class="fa-solid fa-check mr-1 text-emerald-600"></i> ${escapeHtml(step.text)}</span>
+                            <span class="text-[10px] font-semibold text-slate-700">วางในผังงานแล้ว</span>
+                        </div>
+                    `;
+                }
+                const shapeClass = step.shape === 'decision' ? 'bank-decision' : `shape-${step.shape}`;
+                const selRing = isSelected ? 'ring-4 ring-sky-500 scale-[1.02]' : 'hover:brightness-95';
+                const prefix = step.shape === 'decision' ? '◆ ' : '';
+                return `
+                    <div draggable="true" data-block-id="${step.id}"
+                        onclick="selectBankBlock('${step.id}')"
+                        ondragstart="onBlockDragStart(event, '${step.id}')"
+                        class="cursor-pointer px-4 py-2.5 text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-between ${shapeClass} ${selRing}">
+                        <span>${prefix}${escapeHtml(step.text)}</span>
+                        <span class="text-[10px] font-bold bg-white/85 text-slate-900 border border-slate-400/50 px-2 py-0.5 rounded-full ml-2 shrink-0">${getShapeLabelThai(step.shape)}</span>
+                    </div>
+                `;
+            }).join('');
+
+            // Render Visual Flowchart Board according to structure type (Sequence / Selection / Loop)
+            const boardEl = document.getElementById('flowchart-board');
+            if (q.type === 'sequence') {
+                boardEl.innerHTML = q.steps.map((_, idx) => `
+                    ${renderSlotBoxHTML(q, idx, `ขั้นตอนที่ ${idx + 1}`)}
+                    ${idx < q.steps.length - 1 ? `<div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>` : ''}
+                `).join('');
+            } else if (q.type === 'selection') {
+                // 0: Start -> 1: IO/Prep -> 2: Decision -> [3: True Left | 4: False Right] -> 5: End
+                boardEl.innerHTML = `
+                    ${renderSlotBoxHTML(q, 0, 'จุดเริ่มต้น')}
+                    <div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                    ${renderSlotBoxHTML(q, 1, 'รับข้อมูล / เตรียมข้อมูล')}
+                    <div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                    ${renderSlotBoxHTML(q, 2, 'เงื่อนไขการตัดสินใจ (สี่เหลี่ยมขนมเปียกปูน)')}
+
+                    <div class="w-full max-w-xl grid grid-cols-2 gap-3 my-2 relative">
+                        <div class="flex flex-col items-center">
+                            <span class="text-[11px] font-extrabold text-emerald-800 mb-1"><i class="fa-solid fa-turn-down"></i> กรณี จริง (ใช่)</span>
+                            ${renderSlotBoxHTML(q, 3, 'คำสั่งเมื่อเงื่อนไขเป็นจริง')}
+                            <div class="mt-1 text-emerald-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <span class="text-[11px] font-extrabold text-rose-800 mb-1">กรณี เท็จ (ไม่ใช่) <i class="fa-solid fa-turn-down"></i></span>
+                            ${renderSlotBoxHTML(q, 4, 'คำสั่งเมื่อเงื่อนไขเป็นเท็จ')}
+                            <div class="mt-1 text-rose-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                        </div>
+                    </div>
+
+                    ${renderSlotBoxHTML(q, 5, 'จุดสิ้นสุด')}
+                `;
+            } else if (q.type === 'loop') {
+                // 0: Start -> 1: Init -> 2: Loop Decision -> (True: 3 Loop Body + Loop-back badge) -> (False: 4 Exit Output) -> 5: End
+                boardEl.innerHTML = `
+                    ${renderSlotBoxHTML(q, 0, 'จุดเริ่มต้น')}
+                    <div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                    ${renderSlotBoxHTML(q, 1, 'กำหนดค่าเริ่มต้นก่อนเข้าลูป')}
+                    <div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+
+                    <div class="w-full max-w-xl rounded-2xl border-2 border-dashed border-purple-400 bg-purple-50 p-3 flex flex-col items-center">
+                        <div class="text-[11px] text-purple-900 font-extrabold mb-1">
+                            <i class="fa-solid fa-arrows-spin mr-1"></i> ขอบเขตการตรวจสอบและทำงานวนซ้ำ (Loop)
+                        </div>
+                        ${renderSlotBoxHTML(q, 2, 'เงื่อนไขตรวจสอบการวนซ้ำ')}
+                        <div class="my-1 text-emerald-800 text-xs font-extrabold"><i class="fa-solid fa-arrow-down"></i> จริง (ทำซ้ำในลูป)</div>
+                        ${renderSlotBoxHTML(q, 3, 'คำสั่งทำงานซ้ำ และปรับค่าตัวนับ')}
+                        <div class="mt-2 text-[11px] font-bold px-3 py-0.5 rounded-full bg-purple-100 border border-purple-400 text-purple-900">
+                            <i class="fa-solid fa-turn-up mr-1"></i> วนกลับไปตรวจสอบเงื่อนไขด้านบนซ้ำ ↺
+                        </div>
+                    </div>
+
+                    <div class="my-1.5 text-rose-800 text-xs font-extrabold"><i class="fa-solid fa-arrow-down"></i> เท็จ (ครบกำหนด ออกจากลูป)</div>
+                    ${renderSlotBoxHTML(q, 4, 'คำสั่งหลังสิ้นสุดการวนซ้ำ')}
+                    <div class="my-1 text-sky-700 text-sm"><i class="fa-solid fa-arrow-down"></i></div>
+                    ${renderSlotBoxHTML(q, 5, 'จุดสิ้นสุด')}
+                `;
+            }
+        }
+
+        function renderSlotBoxHTML(q, slotIdx, placeholderHint) {
+            const blockId = activeStage.slots[slotIdx];
+            const blockObj = blockId ? q.steps.find(s => s.id === blockId) : null;
+            const highlightReady = activeStage.selectedBlockId && !blockObj
+                ? 'border-sky-600 bg-sky-50 slot-selected'
+                : 'border-slate-400 bg-white';
+
+            if (!blockObj) {
+                return `
+                    <div onclick="handleSlotClick(${slotIdx})"
+                        ondragover="event.preventDefault()"
+                        ondrop="onSlotDrop(event, ${slotIdx})"
+                        class="slot-box cursor-pointer w-full max-w-md min-h-[46px] px-4 py-2.5 rounded-xl border-2 border-dashed ${highlightReady} flex items-center justify-center text-center text-xs font-semibold text-slate-700 hover:border-sky-500 shadow-sm">
+                        <span><i class="fa-solid fa-plus-circle mr-1 text-sky-600"></i> ช่องที่ ${slotIdx + 1}: ${placeholderHint}</span>
+                    </div>
+                `;
+            }
+
+            const shapeClass = blockObj.shape === 'decision' ? 'bank-decision' : `shape-${blockObj.shape}`;
+            const prefix = blockObj.shape === 'decision' ? '◆ ' : '';
+            return `
+                <div onclick="handleSlotClick(${slotIdx})"
+                    ondragover="event.preventDefault()"
+                    ondrop="onSlotDrop(event, ${slotIdx})"
+                    title="แตะเพื่อนำออก หรือเปลี่ยนคำสั่ง"
+                    class="slot-box cursor-pointer w-full max-w-md min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-bold shadow-md flex items-center justify-between ${shapeClass}">
+                    <span>${prefix}${escapeHtml(blockObj.text)}</span>
+                    <i class="fa-solid fa-circle-xmark text-rose-700 hover:text-rose-900 ml-2 text-base"></i>
+                </div>
+            `;
+        }
+
+        window.selectBankBlock = function (blockId) {
+            if (!activeStage) return;
+            sfxClick();
+            if (activeStage.selectedBlockId === blockId) {
+                activeStage.selectedBlockId = null;
+            } else {
+                activeStage.selectedBlockId = blockId;
+                setPuzzleFeedback('แตะช่องว่างในแผนผังงานด้านขวาเพื่อวางคำสั่งที่เลือก', 'text-sky-700');
+            }
+            renderPuzzleBankAndBoard();
+        };
+
+        window.onBlockDragStart = function (ev, blockId) {
+            if (!activeStage) return;
+            activeStage.selectedBlockId = blockId;
+            ev.dataTransfer.setData('text/plain', blockId);
+        };
+
+        window.onSlotDrop = function (ev, slotIdx) {
+            ev.preventDefault();
+            if (!activeStage) return;
+            const blockId = ev.dataTransfer.getData('text/plain') || activeStage.selectedBlockId;
+            if (!blockId) return;
+            placeBlockIntoSlot(blockId, slotIdx);
+        };
+
+        window.handleSlotClick = function (slotIdx) {
+            if (!activeStage) return;
+            if (activeStage.selectedBlockId) {
+                placeBlockIntoSlot(activeStage.selectedBlockId, slotIdx);
+            } else if (activeStage.slots[slotIdx]) {
+                // Remove block back to bank
+                sfxClick();
+                activeStage.slots[slotIdx] = null;
+                renderPuzzleBankAndBoard();
+            } else {
+                // Auto-place into first available or remind user to pick a block first
+                setPuzzleFeedback('กรุณาแตะเลือกชิ้นส่วนคำสั่งจากคลังทางซ้ายมือก่อนครับ', 'text-amber-600');
+            }
+        };
+
+        function placeBlockIntoSlot(blockId, slotIdx) {
+            // Ensure block isn't duplicated in another slot
+            const prevIdx = activeStage.slots.indexOf(blockId);
+            if (prevIdx !== -1) activeStage.slots[prevIdx] = null;
+
+            activeStage.slots[slotIdx] = blockId;
+            activeStage.selectedBlockId = null;
+            sfxPlace();
+            renderPuzzleBankAndBoard();
+        }
+
+        window.resetCurrentPuzzleSlots = function () {
+            if (!activeStage) return;
+            sfxClick();
+            activeStage.slots.fill(null);
+            activeStage.selectedBlockId = null;
+            renderPuzzleBankAndBoard();
+        };
+
+        window.submitCurrentPuzzle = function () {
+            if (!activeStage) return;
+            const q = activeStage.questions[activeStage.currentIdx];
+
+            if (activeStage.slots.some(s => s === null)) {
+                sfxError();
+                setPuzzleFeedback('<i class="fa-solid fa-triangle-exclamation mr-1"></i> กรุณาต่อคำสั่งลงในช่องว่างให้ครบทุกช่องก่อนตรวจคำตอบ!', 'text-amber-600');
+                return;
+            }
+
+            // Validate each slot (both text & shape match handles Start/End cleanly)
+            let correctCount = 0;
+            q.steps.forEach((expectedStep, idx) => {
+                const placedId = activeStage.slots[idx];
+                const placedObj = q.steps.find(s => s.id === placedId);
+                if (placedObj && placedObj.text === expectedStep.text && placedObj.shape === expectedStep.shape) {
+                    correctCount++;
+                }
+            });
+
+            if (correctCount === q.steps.length) {
+                activeStage.completedCount++;
+                sfxSuccess();
+
+                if (activeStage.currentIdx + 1 < activeStage.questions.length) {
+                    showToast('ถูกต้องยอดเยี่ยม! ไปลุยข้อสุ่มถัดไปของด่านนี้กันเลย', 'fa-solid fa-circle-check text-emerald-500');
+                    loadStagePuzzleQuestion(activeStage.currentIdx + 1);
+                } else {
+                    finishStageSuccessfully();
+                }
+            } else {
+                activeStage.mistakes++;
+                sfxError();
+                setPuzzleFeedback(
+                    `<i class="fa-solid fa-circle-xmark mr-1"></i> ยังเรียงไม่ถูกต้อง (${correctCount}/${q.steps.length} จุด) ลองตรวจสอบลำดับและสัญลักษณ์อีกครั้ง! (ตรวจพลาด ${activeStage.mistakes} ครั้ง)`,
+                    'text-rose-600'
+                );
+            }
+        };
+
+        function finishStageSuccessfully() {
+            clearInterval(activeStage.timerId);
+            sfxFanfare();
+
+            const cfg = activeStage.cfg;
+            const timeUsed = Math.max(1, cfg.timeLimit - activeStage.timeLeft);
+            // Accuracy score: deduct 2 points per wrong submission check (minimum 50% of accMax when solved)
+            const minAcc = Math.ceil(cfg.accMax * 0.5);
+            const accScore = Math.max(minAcc, cfg.accMax - activeStage.mistakes * 2);
+            // Time bonus proportional to remaining time out of 180s
+            const timeBonus = Math.round((activeStage.timeLeft / cfg.timeLimit) * cfg.bonusMax);
+            const finalStageScore = Math.min(cfg.maxScore, accScore + timeBonus);
+
+            recordStageBestScore(activeStage.stageId, finalStageScore, timeUsed);
+            showStageSummaryModal(cfg, accScore, timeBonus, timeUsed, finalStageScore, false);
+        }
+
+        function handleStageTimeUp() {
+            if (!activeStage) return;
+            sfxError();
+            const cfg = activeStage.cfg;
+            const timeUsed = cfg.timeLimit;
+            // Partial credit if 1 of 2 questions was already completed before time ran out
+            const accScore = activeStage.completedCount > 0 ? Math.round(cfg.accMax * 0.5) : 0;
+            const finalStageScore = accScore;
+
+            recordStageBestScore(activeStage.stageId, finalStageScore, timeUsed);
+            showStageSummaryModal(cfg, accScore, 0, timeUsed, finalStageScore, true);
+        }
+
+        function recordStageBestScore(stageId, score, timeUsed) {
+            if (stageId === 1) {
+                if (score > playerProfile.s1Score || (score === playerProfile.s1Score && (playerProfile.s1Time === 0 || timeUsed < playerProfile.s1Time))) {
+                    playerProfile.s1Score = score;
+                    playerProfile.s1Time = timeUsed;
+                }
+            } else if (stageId === 2) {
+                if (score > playerProfile.s2Score || (score === playerProfile.s2Score && (playerProfile.s2Time === 0 || timeUsed < playerProfile.s2Time))) {
+                    playerProfile.s2Score = score;
+                    playerProfile.s2Time = timeUsed;
+                }
+            } else if (stageId === 3) {
+                if (score > playerProfile.s3Score || (score === playerProfile.s3Score && (playerProfile.s3Time === 0 || timeUsed < playerProfile.s3Time))) {
+                    playerProfile.s3Score = score;
+                    playerProfile.s3Time = timeUsed;
+                }
+            }
+
+            playerProfile.status = 'สำรวจแมป 3D';
+            savePlayerScoreRecord();
+            broadcastPlayerPresence(true);
+        }
+
+        function showStageSummaryModal(cfg, accScore, timeBonus, timeUsed, finalScore, isTimeout) {
+            document.getElementById('stage-modal').classList.add('hidden');
+            activeStage = null;
+
+            document.getElementById('result-title').textContent = isTimeout
+                ? `หมดเวลา! สรุปผล ${cfg.name}`
+                : `พิชิต ${cfg.name} สำเร็จ!`;
+            document.getElementById('result-acc-score').textContent = `${accScore} / ${cfg.accMax} คะแนน`;
+            document.getElementById('result-time-bonus').textContent = `+${timeBonus} / ${cfg.bonusMax} คะแนน`;
+            document.getElementById('result-time-used').textContent = formatSecondsThai(timeUsed);
+            document.getElementById('result-stage-total').textContent = `${finalScore} / ${cfg.maxScore} คะแนน`;
+
+            document.getElementById('stage-result-modal').classList.remove('hidden');
+        }
+
+        window.closeStageResultModal = function () {
+            sfxClick();
+            document.getElementById('stage-result-modal').classList.add('hidden');
+        };
+
+        window.exitStageModal = function () {
+            sfxClick();
+            if (activeStage && activeStage.timerId) clearInterval(activeStage.timerId);
+            activeStage = null;
+            document.getElementById('stage-modal').classList.add('hidden');
+            playerProfile.status = 'สำรวจแมป 3D';
+            updateLocalLabelContent();
+            broadcastPlayerPresence(true);
+        };
+
+        window.toggleHelpModal = function () {
+            sfxClick();
+            document.getElementById('help-modal').classList.toggle('hidden');
+        };
+
+        /* =========================================================================
+           7. LEADERBOARD TABLE & ROOM RANKING SUMMARY
+           ========================================================================= */
+        function refreshRoomFilterOptions() {
+            const select = document.getElementById('room-filter');
+            const prevVal = select.value;
+            const rooms = Array.from(new Set(allScoresList.map(s => (s.room || '').trim()).filter(Boolean))).sort();
+
+            select.innerHTML = `<option value="ALL">ทุกห้องเรียนทั้งหมด (${allScoresList.length} คน)</option>` +
+                rooms.map(r => `<option value="${escapeHtml(r)}">เฉพาะห้อง ${escapeHtml(r)}</option>`).join('');
+
+            if (rooms.includes(prevVal)) select.value = prevVal;
+        }
+
+        window.openLeaderboard = function () {
+            sfxClick();
+            refreshRoomFilterOptions();
+            // Default to player's own room if available so they immediately see their class ranking
+            const select = document.getElementById('room-filter');
+            if (playerProfile.room && Array.from(select.options).some(o => o.value === playerProfile.room)) {
+                select.value = playerProfile.room;
+            }
+            renderLeaderboardTable();
+            document.getElementById('leaderboard-modal').classList.remove('hidden');
+        };
+
+        window.closeLeaderboard = function () {
+            sfxClick();
+            document.getElementById('leaderboard-modal').classList.add('hidden');
+        };
+
+        window.renderLeaderboardTable = function () {
+            const selectedRoom = document.getElementById('room-filter').value;
+            let filtered = [...allScoresList];
+            if (selectedRoom !== 'ALL') {
+                filtered = filtered.filter(item => (item.room || '').trim() === selectedRoom);
+            }
+
+            // Sort by Total Score DESC, then Total Time ASC (faster wins ties!)
+            filtered.sort((a, b) => {
+                const diff = (b.totalScore || 0) - (a.totalScore || 0);
+                if (diff !== 0) return diff;
+                return (a.totalTime || 9999) - (b.totalTime || 9999);
+            });
+
+            // Render Top 3 Podium Cards (Light Pastel Theme)
+            const podiumEl = document.getElementById('top-podium');
+            const medals = [
+                { label: 'อันดับ 1 สูงสุดของห้อง', icon: '🥇', bg: 'from-amber-50 to-yellow-100 border-amber-400 text-amber-900' },
+                { label: 'อันดับ 2 รองชนะเลิศ', icon: '🥈', bg: 'from-slate-50 to-sky-100 border-slate-400 text-slate-800' },
+                { label: 'อันดับ 3', icon: '🥉', bg: 'from-orange-50 to-amber-100 border-orange-400 text-orange-900' }
+            ];
+
+            podiumEl.innerHTML = [0, 1, 2].map(idx => {
+                const st = filtered[idx];
+                const m = medals[idx];
+                if (!st) {
+                    return `
+                        <div class="rounded-2xl p-3.5 border border-slate-300 bg-slate-50 flex items-center gap-3">
+                            <div class="text-2xl">${m.icon}</div>
+                            <div class="text-xs font-semibold text-slate-600">รอผู้พิชิต ${m.label}</div>
+                        </div>
+                    `;
+                }
+                return `
+                    <div class="rounded-2xl p-3.5 border bg-gradient-to-br ${m.bg} flex items-center justify-between gap-2 shadow-sm">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-2xl shrink-0">${m.icon}</span>
+                            <div class="truncate">
+                                <div class="text-[10px] font-extrabold uppercase">${m.label}</div>
+                                <div class="font-extrabold text-slate-900 text-sm truncate">${escapeHtml(st.name)}</div>
+                                <div class="text-[11px] font-semibold text-slate-700">เลขที่ ${st.studentNo} • ห้อง ${escapeHtml(st.room)}</div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-lg font-extrabold text-emerald-700">${st.totalScore || 0}</div>
+                            <div class="text-[10px] font-semibold text-slate-700">${formatSecondsThai(st.totalTime || 0)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Render Full Table
+            const tbody = document.getElementById('leaderboard-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center font-semibold text-slate-600">ยังไม่มีข้อมูลคะแนนในห้องนี้</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((st, index) => {
+                const isMe = st.id === userId;
+                const rowHighlight = isMe ? 'bg-sky-100/80 font-bold' : 'hover:bg-slate-50';
+                const rankBadge = index === 0 ? '🥇 1' : index === 1 ? '🥈 2' : index === 2 ? '🥉 3' : `${index + 1}`;
+                return `
+                    <tr class="${rowHighlight} transition">
+                        <td class="py-2.5 px-3 text-center font-extrabold text-slate-900">${rankBadge}</td>
+                        <td class="py-2.5 px-3 text-center font-semibold text-slate-800">${escapeHtml(String(st.studentNo || '-'))}</td>
+                        <td class="py-2.5 px-4 font-bold text-slate-900">${escapeHtml(st.name)} ${isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-600 text-white ml-1">คุณ</span>' : ''}</td>
+                        <td class="py-2.5 px-3 text-center font-semibold text-slate-800">${escapeHtml(st.room || '-')}</td>
+                        <td class="py-2.5 px-3 text-center font-bold text-sky-900">${st.s1Score || 0} <span class="text-[10px] font-medium text-slate-600">(${st.s1Time || 0}s)</span></td>
+                        <td class="py-2.5 px-3 text-center font-bold text-amber-900">${st.s2Score || 0} <span class="text-[10px] font-medium text-slate-600">(${st.s2Time || 0}s)</span></td>
+                        <td class="py-2.5 px-3 text-center font-bold text-purple-900">${st.s3Score || 0} <span class="text-[10px] font-medium text-slate-600">(${st.s3Time || 0}s)</span></td>
+                        <td class="py-2.5 px-3 text-center font-semibold text-slate-700">${formatSecondsThai(st.totalTime || 0)}</td>
+                        <td class="py-2.5 px-4 text-center text-emerald-700 font-extrabold text-base">${st.totalScore || 0}</td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.copyScoresToClipboard = function () {
+            const selectedRoom = document.getElementById('room-filter').value;
+            let filtered = [...allScoresList];
+            if (selectedRoom !== 'ALL') {
+                filtered = filtered.filter(item => (item.room || '').trim() === selectedRoom);
+            }
+            filtered.sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0) || (a.totalTime || 9999) - (b.totalTime || 9999));
+
+            const lines = [
+                ['อันดับ', 'เลขที่', 'ชื่อ-สกุล', 'ห้อง', 'ด่าน1_ลำดับ(30)', 'ด่าน2_ทางเลือก(35)', 'ด่าน3_วนซ้ำ(35)', 'เวลารวม(วินาที)', 'คะแนนรวม(100)'].join('\t')
+            ];
+            filtered.forEach((st, i) => {
+                lines.push([
+                    i + 1,
+                    st.studentNo || '',
+                    st.name || '',
+                    st.room || '',
+                    st.s1Score || 0,
+                    st.s2Score || 0,
+                    st.s3Score || 0,
+                    st.totalTime || 0,
+                    st.totalScore || 0
+                ].join('\t'));
+            });
+
+            const ta = document.createElement('textarea');
+            ta.value = lines.join('\n');
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                sfxSuccess();
+                showToast('คัดลอกตารางคะแนนแล้ว! นำไปวางใน Excel หรือ Google Sheets ได้เลย', 'fa-solid fa-clipboard-check text-emerald-600');
+            } catch (e) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้', 'fa-solid fa-circle-exclamation text-rose-600');
+            }
+            document.body.removeChild(ta);
+        };
+
+        /* =========================================================================
+           8. HELPERS & WINDOW ONLOAD STARTUP
+           ========================================================================= */
+        function formatSecondsThai(sec) {
+            if (!sec || sec <= 0) return '-';
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return m > 0 ? `${m} นาที ${s} วิ` : `${s} วินาที`;
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        window.onload = async function () {
+            init3DWorld();
+            animateLoop();
+            await initFirebaseSystem();
+        };
+    </script>
+</body>
+</html>
